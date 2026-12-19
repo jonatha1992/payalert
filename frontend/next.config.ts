@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { execFileSync } from "node:child_process";
+import { buildSecurityHeaders } from "./lib/securityHeaders";
 
 const appVersion = process.env.NEXT_PUBLIC_APP_VERSION || process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || (() => {
   try {
@@ -30,6 +31,15 @@ const nextConfig: NextConfig = {
   },
   /* config options here */
   // reactCompiler: true, // Commenting out if not needed or causing issues, enabled by default in recent versions or via flag
+  // Cabeceras de seguridad (CSP, HSTS, XFO, nosniff, Referrer) en todas las rutas.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: buildSecurityHeaders(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NODE_ENV === "development"),
+      },
+    ];
+  },
   // 301 del dominio de Vercel al propio. /api queda afuera hasta migrar Mercado Pago (webhook y OAuth).
   async redirects() {
     return [
