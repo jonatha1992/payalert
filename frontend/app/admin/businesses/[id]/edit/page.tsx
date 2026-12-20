@@ -2,7 +2,7 @@
 
 import { useEffect, useState, use } from 'react';
 import { useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabaseClient';
+import { pageApi, jsonRequest } from '@/lib/ui/pageApi';
 import { Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { FormField } from '@/components/FormField';
@@ -23,17 +23,9 @@ export default function EditBusinessPage({ params }: { params: Promise<{ id: str
     useEffect(() => {
         const fetchBusiness = async () => {
             try {
-                const { data, error } = await supabase
-                    .from('businesses')
-                    .select('*')
-                    .eq('id', id)
-                    .single();
-
-                if (error) throw error;
-                if (data) {
-                    change('name', data.name);
-                }
-            } catch (err: any) {
+                const { business } = await pageApi<{ business: { name: string } }>(`/api/admin/businesses/${id}`);
+                change('name', business.name);
+            } catch (err: unknown) {
                 setError(friendlyErrorMessage(err, 'No pudimos cargar el negocio.'));
             } finally {
                 setLoading(false);
@@ -41,23 +33,18 @@ export default function EditBusinessPage({ params }: { params: Promise<{ id: str
         };
 
         fetchBusiness();
-    }, [id]);
+    }, [id, change]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         setError(null);
         await submit(e, async (normalized) => {
             setSaving(true);
             try {
-                const { error } = await supabase
-                    .from('businesses')
-                    .update({ name: normalized.name })
-                    .eq('id', id);
-
-                if (error) throw error;
+                await pageApi(`/api/admin/businesses/${id}`, jsonRequest('PATCH', normalized));
 
                 toast.success('Cambios guardados');
                 router.push('/admin/businesses');
-            } catch (err: any) {
+            } catch (err: unknown) {
                 setError(friendlyErrorMessage(err));
                 toast.error(friendlyErrorMessage(err));
             } finally {

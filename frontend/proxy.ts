@@ -63,9 +63,7 @@ export async function proxy(request: NextRequest) {
         data: { user },
     } = await supabase.auth.getUser()
 
-    console.log(`[Proxy] Path: ${request.nextUrl.pathname}, User: ${user ? user.email : 'None'}`)
-
-    // Protect /admin and /dashboard routes
+    // Protect /admin and /dashboard routes
     const isProtectedPath = request.nextUrl.pathname.startsWith('/admin') || 
                             request.nextUrl.pathname.startsWith('/dashboard')
     

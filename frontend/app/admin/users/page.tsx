@@ -1,9 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { pageApi } from '@/lib/ui/pageApi';
 import { friendlyErrorMessage } from '@/lib/ui/errorMessage';
-import { ChevronDown, Loader2, RefreshCw, Shield, User, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Loader2, RefreshCw, Shield, User, X } from 'lucide-react';
 
 type UserRow = {
   id: string; email: string | null; first_name: string | null; last_name: string | null;
@@ -23,6 +25,9 @@ const fullName = (u: UserRow) => [u.first_name, u.last_name].filter(Boolean).joi
 
 export default function UsersPage() {
   const [users, setUsers] = useState<UserRow[]>([]);
+  const [page, setPage] = useState(1);
+  const [pageCount, setPageCount] = useState(1);
+  const [revision, setRevision] = useState(0);
   const [stores, setStores] = useState<Store[]>([]);
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,26 +45,52 @@ export default function UsersPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true); setError(null);
-    try {
-      const [u, o] = await Promise.all([fetch('/api/admin/users'), fetch('/api/admin/users/options')]);
-      const [ud, od] = await Promise.all([u.json(), o.json()]);
-      if (!u.ok) throw new Error(ud.error || 'No pudimos cargar los usuarios.');
-      if (!o.ok) throw new Error(od.error || 'No pudimos cargar los negocios.');
-      setUsers(ud.users ?? []); setStores(od.stores ?? []); setBusinesses(od.businesses ?? []);
-    } catch (cause) {
-      const message = friendlyErrorMessage(cause, 'No pudimos cargar los usuarios.');
-      setError(message);
-      toast.error(message);
-    } finally { setLoading(false); }
-  }, []);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void pageApi<{ stores: Store[]; businesses: Business[] }>('/api/admin/users/options', { signal: controller.signal })
+      .then(({ stores, businesses }) => { setStores(stores); setBusinesses(businesses); })
+      .catch((cause) => {
+        if (!controller.signal.aborted) toast.error(friendlyErrorMessage(cause, 'No pudimos cargar los negocios.'));
+      });
+    return () => controller.abort();
+  }, [revision]);
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return users.filter(u => (roleFilter === 'all' || u.role === roleFilter) && (!q || `${u.email ?? ''} ${fullName(u)}`.toLowerCase().includes(q)));
-  }, [users, search, roleFilter]);
+  useEffect(() => {
+    const controller = new AbortController();
+    const params = new URLSearchParams({ page: String(page) });
+    if (search.trim()) params.set('search', search.trim());
+    if (roleFilter !== 'all') params.set('role', roleFilter);
+    const timer = window.setTimeout(async () => {
+      setLoading(true); setError(null);
+      try {
+        const data = await pageApi<{ users: UserRow[]; total: number; pageSize: number }>(`/api/admin/users?${params}`, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        const pages = Math.max(1, Math.ceil(data.total / data.pageSize));
+        setPageCount(pages);
+        if (page > pages) setPage(pages);
+        else setUsers(data.users);
+      } catch (cause) {
+        if (controller.signal.aborted) return;
+        const message = friendlyErrorMessage(cause, 'No pudimos cargar los usuarios.');
+        setError(message);
+        toast.error(message);
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }, search ? 250 : 0);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [page, revision, search, roleFilter]);
+
+  function refresh() {
+    setLoading(true);
+    setRevision((current) => current + 1);
+  }
+
+  function goToPage(target: number) {
+    if (loading || (error && target > page) || target < 1 || target > pageCount) return;
+    setLoading(true);
+    setPage(target);
+  }
 
   const storesOfBusiness = stores.filter(s => s.business_id === businessId);
 
@@ -89,7 +120,7 @@ export default function UsersPage() {
       const response = await fetch(`/api/admin/users/${editing.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'No pudimos guardar el cambio.');
-      setEditing(null); await load();
+      setEditing(null); refresh();
       toast.success('Rol actualizado');
     } catch (cause) {
       const message = friendlyErrorMessage(cause, 'No se pudo actualizar el rol. Revisá tu conexión e intentá de nuevo.');
@@ -98,6 +129,7 @@ export default function UsersPage() {
     } finally { setSaving(false); }
   }
 
+  const pageButton = 'inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-300 px-3 text-sm text-gray-700 enabled:hover:bg-gray-50 aria-disabled:opacity-50 dark:border-gray-600 dark:text-gray-200 dark:enabled:hover:bg-gray-700';
   const input = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white';
 
   return (
@@ -107,7 +139,7 @@ export default function UsersPage() {
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Usuarios globales</h1>
           <p className="text-sm text-gray-500 dark:text-gray-400">Asigná el rol en PayAlert y el rol dentro del negocio.</p>
         </div>
-        <button type="button" onClick={() => void load()} className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm dark:border-gray-600 dark:text-gray-200">
+        <button type="button" onClick={refresh} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm dark:border-gray-600 dark:text-gray-200">
           <RefreshCw className="h-4 w-4" /> Actualizar
         </button>
       </header>
@@ -128,8 +160,8 @@ export default function UsersPage() {
       </div>
 
       <div className="flex flex-wrap gap-3">
-        <input aria-label="Buscar usuario" placeholder="Buscar por email o nombre" value={search} onChange={e => setSearch(e.target.value)} className={`${input} sm:max-w-xs`} />
-        <select aria-label="Filtrar por rol" value={roleFilter} onChange={e => setRoleFilter(e.target.value)} className={`${input} sm:max-w-[14rem]`}>
+        <input aria-label="Buscar usuario" placeholder="Buscar por email o nombre" value={search} maxLength={254} onChange={e => { setLoading(true); setSearch(e.target.value); setPage(1); }} className={`${input} sm:max-w-xs`} />
+        <select aria-label="Filtrar por rol" value={roleFilter} onChange={e => { setLoading(true); setRoleFilter(e.target.value); setPage(1); }} className={`${input} sm:max-w-[14rem]`}>
           <option value="all">Todos los roles</option>
           <option value="admin">Administrador del sistema</option>
           <option value="owner">Dueño</option>
@@ -140,12 +172,14 @@ export default function UsersPage() {
       {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">{error}</div>}
 
       {loading ? (
-        <div className="flex justify-center p-10"><Loader2 className="h-6 w-6 animate-spin text-gray-400" /></div>
-      ) : filtered.length === 0 ? (
+        <div aria-hidden="true" className="space-y-2">
+          {[1, 2, 3].map((row) => <Skeleton key={row} className="h-20 motion-reduce:animate-none" />)}
+        </div>
+      ) : users.length === 0 ? (
         <p className="rounded-lg border border-dashed border-gray-300 p-8 text-center text-sm text-gray-500 dark:border-gray-600 dark:text-gray-400">No hay usuarios para mostrar.</p>
       ) : (
         <ul className="divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white dark:divide-gray-700 dark:border-gray-700 dark:bg-gray-800">
-          {filtered.map(u => (
+          {users.map(u => (
             <li key={u.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
               <div className="flex min-w-0 items-center gap-3">
                 {u.role === 'admin' ? <Shield className="h-5 w-5 shrink-0 text-purple-500" /> : <User className="h-5 w-5 shrink-0 text-gray-400" />}
@@ -162,6 +196,16 @@ export default function UsersPage() {
           ))}
         </ul>
       )}
+
+      <nav aria-label="Páginas de usuarios" className="flex flex-wrap items-center gap-3">
+        <button type="button" onClick={() => goToPage(page - 1)} aria-disabled={loading || page <= 1} className={pageButton}>
+          <ChevronLeft aria-hidden="true" className="h-4 w-4" /> Anterior
+        </button>
+        <span role="status" className="text-sm tabular-nums text-gray-600 dark:text-gray-300">Página {Math.min(page, pageCount)} de {pageCount}</span>
+        <button type="button" onClick={() => goToPage(page + 1)} aria-disabled={loading || Boolean(error) || page >= pageCount} className={pageButton}>
+          Siguiente <ChevronRight aria-hidden="true" className="h-4 w-4" />
+        </button>
+      </nav>
 
       {editing && (
         <div role="dialog" aria-modal="true" aria-label="Cambiar rol" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">

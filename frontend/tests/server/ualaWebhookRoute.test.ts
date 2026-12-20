@@ -27,6 +27,8 @@ const db = vi.hoisted(() => {
 vi.mock('server-only', () => ({}));
 vi.mock('@supabase/supabase-js', () => ({ createClient: vi.fn(() => db.client) }));
 
+import { POST } from '@/app/api/webhooks/uala/route';
+
 function unsignedPayment(): NextRequest {
   const body = JSON.stringify({ id: 'forged-1', event: 'payment.created', amount: 99999, status: 'PAID' });
   return {
@@ -45,7 +47,6 @@ beforeEach(() => {
 
 describe('Ualá webhook route', () => {
   it('does not record a payment from an unsigned body that matches no order PayAlert created', async () => {
-    const { POST } = await import('@/app/api/webhooks/uala/route');
     const response = await POST(unsignedPayment(), undefined);
 
     expect(db.writes.filter((write) => write.table === 'transactions')).toEqual([]);

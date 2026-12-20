@@ -8,7 +8,7 @@ import { useFormValidation } from "@/hooks/useFormValidation";
 import { FormField } from "@/components/FormField";
 import { integrationCredentialSchemas } from "@/lib/validation/integrations";
 import { IntegrationHelp } from "@/components/IntegrationHelp";
-import { supabase } from "@/lib/supabaseClient";
+import { pageApi } from '@/lib/ui/pageApi';
 import { useAuth } from "@/components/AuthProvider";
 import { toast } from "sonner";
 
@@ -123,18 +123,14 @@ export default function IntegrationsPage() {
             signal: controller.signal,
             cache: "no-store",
           }),
-          supabase
-            .from("stores")
-            .select("id, name")
-            .eq("business_id", profile.business_id),
+          pageApi<{ stores: Store[] }>("/api/stores", { signal: controller.signal }),
         ]);
         const data = await response.json();
         if (!response.ok)
           throw new Error(data.error || "Error al cargar integraciones");
-        if (storesResult.error) throw new Error("Error al cargar sucursales");
         if (!controller.signal.aborted) {
           setConnections(data.connections);
-          setStores(storesResult.data ?? []);
+          setStores(storesResult.stores);
         }
       } catch (error) {
         if (!controller.signal.aborted)

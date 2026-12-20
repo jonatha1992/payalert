@@ -13,6 +13,9 @@
 - Por cobro admite `title` (trim, 1..120, sin controles Unicode), `description` (string hasta 255, sin modificar) y `excludeCash` booleano. El título prevalece sobre `app.item_title`/`Seña`; `excludeCash: true` excluye `ticket` y `atm`, combinado con cuotas. Devuelve errores 400 específicos antes de efectos externos. Omitir campos mantiene Huellitas sin cambios; no requiere migraciones ni cambios de datos. Reutilizar booking/importe conserva la preferencia existente, incluidas sus opciones.
 - Control Apps verificado: `payalert` tiene `test.deploy=false`, sin configuración de preview; `main.deploy=true`. Promover a `test` no publica una vista previa con la configuración actual. Producción queda pendiente de aprobación explícita y promoción `test -> main`.
 
+- Las páginas consultan datos por API de sesión. Sucursales, empleados, gastos y configuración usan el negocio del perfil servidor; el empleado solo puede consultar el nombre de su sucursal asignada. La administración de negocios y usuarios sigue siendo global para `admin`; los cobros se limitan al negocio del `owner` vía `client_apps`.
+- Los listados admin de usuarios y cobros devuelven total exacto y páginas de 50 por defecto (máximo 100), con orden secundario por ID. Los filtros de usuarios se aplican en el servidor antes de contar y paginar.
+
 ## Pendientes
 - `MP_OAUTH_REDIRECT_URI` sigue apuntando a `payalert-kappa.vercel.app`; migrar la URL registrada en Mercado Pago y el webhook antes de apagar Vercel.
 - Apagar Vercel (el cron de `vercel.json` duplica al de `payalert-cron`).

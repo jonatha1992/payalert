@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { DollarSign, Plus, X, Calendar, MapPin, Tag } from 'lucide-react';
-import { supabase } from '@/lib/supabaseClient';
+import { pageApi, jsonRequest } from '@/lib/ui/pageApi';
 import { useAuth } from '@/components/AuthProvider';
 import { toast } from 'sonner';
+import { useDeleteConfirmation } from '@/components/ui/useDeleteConfirmation';
 import { useFormValidation } from '@/hooks/useFormValidation';
 import { validationSchemas } from '@/lib/validation';
 import { FormField } from '@/components/FormField';
@@ -15,7 +16,6 @@ interface Transaction {
     category: string;
     description: string;
     created_at: string;
-    store_id: string;
     store?: { name: string };
 }
 
@@ -26,6 +26,7 @@ interface Store {
 
 export default function ExpensesPage() {
     const { profile } = useAuth();
+    const { askToDelete, deleteDialog } = useDeleteConfirmation('¿Estás seguro de eliminar este gasto?');
     const [expenses, setExpenses] = useState<Transaction[]>([]);
     const [stores, setStores] = useState<Store[]>([]);
     const [loading, setLoading] = useState(true);
@@ -35,86 +36,54 @@ export default function ExpensesPage() {
 
     const CATEGORIES = ['Insumos', 'Mantenimiento', 'Salarios', 'Alquiler', 'Servicios', 'Otros'];
 
-    useEffect(() => {
-        if (profile?.business_id) {
-            fetchData();
-        }
-    }, [profile]);
-
-    const fetchData = async () => {
+    const fetchData = useCallback(async () => {
         try {
             setLoading(true);
-            const [expensesRes, storesRes] = await Promise.all([
-                supabase
-                    .from('transactions')
-                    .select('*, store:stores(name)')
-                    .eq('business_id', profile?.business_id)
-                    .eq('type', 'expense')
-                    .order('created_at', { ascending: false }),
-                supabase
-                    .from('stores')
-                    .select('id, name')
-                    .eq('business_id', profile?.business_id)
+            const [{ expenses }, { stores }] = await Promise.all([
+                pageApi<{ expenses: Transaction[] }>('/api/expenses'),
+                pageApi<{ stores: Store[] }>('/api/stores'),
             ]);
-
-            if (expensesRes.error) throw expensesRes.error;
-            if (storesRes.error) throw storesRes.error;
-
-            setExpenses(expensesRes.data || []);
-            setStores(storesRes.data || []);
-        } catch (error) {
-            console.error('Error fetching data:', error);
+            setExpenses(expenses);
+            setStores(stores);
+        } catch {
             toast.error('Error al cargar gastos');
         } finally {
             setLoading(false);
         }
-    };
+    }, []);
+
+    useEffect(() => {
+        if (profile?.business_id) void fetchData();
+    }, [profile?.business_id, fetchData]);
 
     const handleCreateExpense = async (e: React.FormEvent) => {
         await submit(e, async (normalized) => {
         try {
-            const { error } = await supabase
-                .from('transactions')
-                .insert([{
-                    business_id: profile?.business_id,
-                    store_id: normalized.store_id || null, // Optional if generic expense
-                    type: 'expense',
-                    category: normalized.category,
-                    description: normalized.description,
-                    amount: normalized.amount,
-                    created_at: new Date().toISOString(),
-                    updated_at: new Date().toISOString()
-                }]);
-
-            if (error) throw error;
+            await pageApi('/api/expenses', jsonRequest('POST', normalized));
 
             toast.success('Gasto registrado exitosamente');
             setIsModalOpen(false);
             change('amount', ''); change('category', 'Insumos'); change('description', ''); change('store_id', '');
             fetchData();
         } catch (error: unknown) {
-            console.error('Error creating expense:', error);
             toast.error('Error al registrar gasto: ' + (error instanceof Error ? error.message : 'Error desconocido'));
         }
         });
     };
 
-    const handleDeleteExpense = async (id: string) => {
-        if (!confirm('¿Estás seguro de eliminar este gasto?')) return;
-
+    const handleDeleteExpense = (id: string) => askToDelete(async () => {
         try {
-            const { error } = await supabase.from('transactions').delete().eq('id', id);
-            if (error) throw error;
+            await pageApi(`/api/expenses/${id}`, { method: 'DELETE' });
             toast.success('Gasto eliminado');
-            fetchData();
-        } catch (error: unknown) {
-            console.error(error);
+            void fetchData();
+        } catch {
             toast.error('Error al eliminar gasto');
         }
-    };
+    });
 
     return (
         <div className="space-y-6">
+            {deleteDialog}
             <div className="flex justify-between items-center">
                 <h1 className="text-3xl font-bold text-gray-800 dark:text-white">Gastos</h1>
                 <button 

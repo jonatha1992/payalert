@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { supabase } from '@/lib/supabaseClient';
+import { pageApi, jsonRequest } from '@/lib/ui/pageApi';
 import { useAuth } from '@/components/AuthProvider';
 import { Store, Plus, Loader2, MapPin, Phone, Trash2, Pencil, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { useDeleteConfirmation } from '@/components/ui/useDeleteConfirmation';
 import { useFormValidation } from '@/hooks/useFormValidation';
 import { validationSchemas } from '@/lib/validation';
 import { FormField } from '@/components/FormField';
@@ -20,6 +21,7 @@ interface StoreData {
 
 export default function StoresPage() {
     const { profile } = useAuth();
+    const { askToDelete, deleteDialog } = useDeleteConfirmation('¿Estás seguro de eliminar esta sucursal? Esta acción no se puede deshacer.');
     const [stores, setStores] = useState<StoreData[]>([]);
     const [loading, setLoading] = useState(true);
 
@@ -31,14 +33,8 @@ export default function StoresPage() {
         }
         
         try {
-            const { data, error } = await supabase
-                .from('stores')
-                .select('*')
-                .eq('business_id', profile.business_id)
-                .order('created_at', { ascending: false }); // Added order by created_at
-
-            if (error) throw error;
-            setStores(data || []);
+            const { stores } = await pageApi<{ stores: StoreData[] }>('/api/stores?details=true');
+            setStores(stores);
         } catch (error) {
             console.error('Error fetching stores:', error);
         } finally {
@@ -67,33 +63,10 @@ export default function StoresPage() {
     const handleSaveStore = async (e: React.FormEvent) => {
         await submit(e, async (normalized) => {
         try {
-            if (editingStoreId) {
-                // Update existing
-                const { error } = await supabase
-                    .from('stores')
-                    .update({
-                        name: normalized.name,
-                        address: normalized.address ?? '',
-                        phone: normalized.phone ?? '',
-                    })
-                    .eq('id', editingStoreId);
-                
-                if (error) throw error;
-                toast.success('Sucursal actualizada exitosamente');
-            } else {
-                // Create new
-                const { error } = await supabase.from('stores').insert([{
-                    business_id: profile?.business_id,
-                    name: normalized.name,
-                    address: normalized.address ?? '',
-                    phone: normalized.phone ?? '',
-                    is_active: true
-                }]);
+            const url = editingStoreId ? `/api/stores/${editingStoreId}` : '/api/stores';
+            await pageApi(url, jsonRequest(editingStoreId ? 'PATCH' : 'POST', normalized));
+            toast.success(editingStoreId ? 'Sucursal actualizada exitosamente' : 'Sucursal creada exitosamente');
 
-                if (error) throw error;
-                toast.success('Sucursal creada exitosamente');
-            }
-            
             fetchStores();
             setIsModalOpen(false);
             change('name', ''); change('address', ''); change('phone', '');
@@ -105,27 +78,19 @@ export default function StoresPage() {
         });
     };
 
-    const handleDeleteStore = async (storeId: string) => {
-        // Use a simple confirm for now, or a toast with action. Native confirm is fine for "Are you sure?" but toast for result.
-        if (!confirm('¿Estás seguro de eliminar esta sucursal? Esta acción no se puede deshacer.')) return;
-        
+    const handleDeleteStore = (storeId: string) => askToDelete(async () => {
         try {
-            const { error } = await supabase
-                .from('stores')
-                .delete()
-                .eq('id', storeId);
-
-            if (error) throw error;
-            fetchStores();
+            await pageApi(`/api/stores/${storeId}`, { method: 'DELETE' });
+            void fetchStores();
             toast.success('Sucursal eliminada');
-        } catch (error) {
-            console.error('Error deleting store:', error);
+        } catch {
             toast.error('Error al eliminar sucursal');
         }
-    };
+    });
 
     return (
         <div className="space-y-8 animate-in slide-in-from-bottom-4 duration-500">
+            {deleteDialog}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
                     <h1 className="text-3xl font-bold text-gray-900 dark:text-white flex items-center gap-3">

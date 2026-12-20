@@ -70,6 +70,7 @@ interface Profile {
     first_name: string;
     email?: string;
     business_id: string;
+    assigned_store_id?: string;
 }
 
 interface Payment {
@@ -83,18 +84,10 @@ interface Payment {
 function EmployeeTerminal({ profile }: { profile: Profile }) {
     const [payments, setPayments] = useState<Payment[]>([]);
     const [listening, setListening] = useState(false);
-    const [myStores, setMyStores] = useState<Set<string>>(new Set());
-    const [audioEnabled, setAudioEnabled] = useState(true);
+    const assignedStoreId = profile.assigned_store_id;
+    const [audioEnabled, setAudioEnabled] = useState(() => typeof window === 'undefined' || localStorage.getItem('payalert_audio_enabled') !== 'false');
     const [showNotification, setShowNotification] = useState(false);
     const [lastPayment, setLastPayment] = useState<Payment | null>(null);
-
-    // Cargar preferencia de audio
-    useEffect(() => {
-        const saved = localStorage.getItem('payalert_audio_enabled');
-        if (saved !== null) {
-            setAudioEnabled(saved === 'true');
-        }
-    }, []);
 
     // Guardar preferencia de audio
     const toggleAudio = () => {
@@ -109,22 +102,7 @@ function EmployeeTerminal({ profile }: { profile: Profile }) {
     };
 
     useEffect(() => {
-        const fetchStores = async () => {
-            if (!profile?.business_id) return;
-            const { data } = await supabase
-                .from('stores')
-                .select('id')
-                .eq('business_id', profile.business_id);
-            
-            if (data) {
-                setMyStores(new Set(data.map(s => s.id)));
-            }
-        };
-        fetchStores();
-    }, [profile]);
-
-    useEffect(() => {
-        if (myStores.size === 0) return;
+        if (!assignedStoreId) return;
 
         const channel = supabase
             .channel('payments-channel')
@@ -133,8 +111,7 @@ function EmployeeTerminal({ profile }: { profile: Profile }) {
                 { event: 'INSERT', schema: 'public', table: 'payments' },
                 (payload) => {
                     const newPayment = payload.new as Payment;
-                    if (myStores.has(newPayment.store_id)) {
-                        console.log('New payment received!', newPayment);
+                    if (newPayment.store_id === assignedStoreId) {
                         setPayments(prev => [newPayment, ...prev].slice(0, 10));
                         setLastPayment(newPayment);
                         setShowNotification(true);
@@ -156,7 +133,7 @@ function EmployeeTerminal({ profile }: { profile: Profile }) {
         return () => {
             supabase.removeChannel(channel);
         };
-    }, [myStores, audioEnabled]);
+    }, [assignedStoreId, audioEnabled]);
 
     return (
         <div className="space-y-8 min-w-0 animate-in fade-in duration-500">

@@ -5,6 +5,7 @@ describe('schemas', () => {
   const fixtures: Record<string, Record<string, unknown>> = {
     store: { name: 'Centro' },
     employee: { first_name: 'Ana', last_name: 'Pérez', email: 'ana@example.com', password: 'abcdefgh' },
+    employeeUpdate: { first_name: 'Ana', last_name: 'Pérez' },
     expense: { amount: '1.234,56', category: 'Insumos', description: 'Compra' },
     expectedCharge: { amount: '1234.56' },
     integrationMercadoPago: { provider: 'mercado_pago', accessToken: 'token' },

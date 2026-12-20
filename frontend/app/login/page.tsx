@@ -14,6 +14,8 @@ import { useSearchParams } from 'next/navigation';
 
 
 import { supabase } from '@/lib/supabaseClient';
+import { pageApi } from '@/lib/ui/pageApi';
+import Image from 'next/image';
 
 
 import { Loader2, Mail, Lock } from 'lucide-react';
@@ -166,26 +168,8 @@ function LoginForm() {
 
 
 
-            // Obtenemos el perfil para saber a dónde redirigir
-
-
-            const { data: profile } = await supabase
-
-
-                .from('users')
-
-
-                .select('role')
-
-
-                .eq('id', (await supabase.auth.getUser()).data.user?.id)
-
-
-                .single();
-
-
-
-
+            const profile = await pageApi<{ role: string }>('/api/session')
+                .catch(() => null);
 
             if (profile?.role === 'admin') {
 
@@ -418,10 +402,7 @@ function LoginForm() {
                     <div className="flex flex-col items-center mb-8">
 
 
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-
-
-                        <img src="/icon-512x512.png" alt="" width={56} height={56} className="h-14 w-14 rounded-2xl shadow-md mb-4" />
+                        <Image src="/icon-512x512.png" alt="" width={56} height={56} className="h-14 w-14 rounded-2xl shadow-md mb-4" />
 
 
                         <h1 className="text-2xl font-bold text-center text-gray-900 dark:text-white">Ingresá a PayAlert</h1>

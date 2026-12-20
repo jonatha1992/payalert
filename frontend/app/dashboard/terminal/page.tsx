@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef, type FormEvent } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import { supabase } from '@/lib/supabaseClient';
+import { pageApi } from '@/lib/ui/pageApi';
 import { Bell, DollarSign, Clock, Store } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -115,10 +116,12 @@ function Terminal({ role, storeId }: { role: 'owner' | 'admin' | 'employee'; sto
         let disposed = false;
         const fetchStore = async () => {
             if (!storeId) return;
-            const { data, error } = await supabase.from('stores').select('name').eq('id', storeId).single();
-            if (disposed) return;
-            if (data) setStoreName(data.name);
-            if (error) toast.error('No pudimos cargar la tienda.');
+            try {
+                const { store } = await pageApi<{ store: { name: string } }>(`/api/stores/${storeId}`);
+                if (!disposed) setStoreName(store.name);
+            } catch {
+                if (!disposed) toast.error('No pudimos cargar la tienda.');
+            }
         };
         void fetchStore();
         return () => { disposed = true; };

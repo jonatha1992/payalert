@@ -33,9 +33,12 @@ const provider = enumOf(['mercado_pago', 'uala'] as const) as Validator<unknown>
 const environment = enumOf(['production', 'stage'] as const) as Validator<unknown>;
 const optionalUuid = (input: unknown): ValidationResult<string | undefined> => input === '' || input === undefined ? { ok: true, value: undefined } : uuid(input);
 
+const employeeProfile = { first_name: { validator: text(1, 100) }, last_name: { validator: text(1, 100) }, assigned_store_id: { validator: optionalUuid, optional: true } };
+
 export const validationSchemas = {
   store: schema({ name: { validator: text(2, 80) }, address: { validator: opt(200), optional: true }, phone: { validator: optionalPhone, optional: true } }),
-  employee: schema({ first_name: { validator: text(1, 100) }, last_name: { validator: text(1, 100) }, email: { validator: mail }, password: { validator: pass }, assigned_store_id: { validator: optionalUuid, optional: true } }),
+  employee: schema({ ...employeeProfile, email: { validator: mail }, password: { validator: pass } }),
+  employeeUpdate: schema(employeeProfile),
   expense: schema({ amount: { validator: money }, category: { validator: storeCategories }, description: { validator: text(1, 500) }, store_id: { validator: optionalUuid, optional: true } }),
   expectedCharge: schema({ amount: { validator: money }, reference: { validator: opt(120), optional: true }, connectionId: { validator: optionalUuid, optional: true } }),
   integrationMercadoPago: schema({ provider: { validator: provider }, storeId: { validator: optionalUuid, optional: true }, label: { validator: opt(120), optional: true }, accessToken: { validator: text(1, 4096) }, webhookSecret: { validator: opt(4096), optional: true } }),

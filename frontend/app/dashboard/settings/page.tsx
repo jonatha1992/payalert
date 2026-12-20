@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Settings, X, Store, Bell } from 'lucide-react';
-import { supabase } from '@/lib/supabaseClient';
+import { X, Store, Bell } from 'lucide-react';
+import { pageApi, jsonRequest } from '@/lib/ui/pageApi';
 import { useAuth } from '@/components/AuthProvider';
 import { Spinner } from '@/components/ui/Spinner';
 import { toast } from 'sonner';
@@ -24,25 +24,22 @@ export default function DashboardSettingsPage() {
     const handleOpenEditBusiness = async () => {
         if (!profile?.business_id) return;
         setIsEditBusinessOpen(true);
-        // Fetch current name
-        const { data } = await supabase.from('businesses').select('name').eq('id', profile.business_id).single();
-        if (data) setBusinessName(data.name);
+        try {
+            const { business } = await pageApi<{ business: { name: string } }>('/api/business');
+            setBusinessName(business.name);
+        } catch {
+            toast.error('No pudimos cargar el negocio.');
+        }
     };
 
     const handleSaveBusiness = async (e: React.FormEvent) => {
         e.preventDefault();
         setLoading(true);
         try {
-            const { error } = await supabase
-                .from('businesses')
-                .update({ name: businessName })
-                .eq('id', profile?.business_id);
-            
-            if (error) throw error;
+            await pageApi('/api/business', jsonRequest('PATCH', { name: businessName }));
             setIsEditBusinessOpen(false);
             toast.success('Información actualizada correctamente');
-        } catch (error) {
-            console.error(error);
+        } catch {
             toast.error('Error al actualizar');
         } finally {
             setLoading(false);

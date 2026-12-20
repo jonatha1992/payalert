@@ -2,19 +2,20 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { supabase } from '@/lib/supabaseClient';
+import { pageApi } from '@/lib/ui/pageApi';
 import { Plus, Pencil, Trash2, Loader2, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
+import { useDeleteConfirmation } from '@/components/ui/useDeleteConfirmation';
 import { friendlyErrorMessage } from '@/lib/ui/errorMessage';
 
 interface Business {
     id: string;
     name: string;
     created_at: string;
-    settings: any;
 }
 
 export default function BusinessesPage() {
+    const { askToDelete, deleteDialog } = useDeleteConfirmation('¿Estás seguro de que deseas eliminar este negocio?');
     const [businesses, setBusinesses] = useState<Business[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -24,16 +25,9 @@ export default function BusinessesPage() {
         setLoading(true);
         setError(null);
         try {
-            const { data, error } = await supabase
-                .from('businesses')
-                .select('*')
-                .order('created_at', { ascending: false });
-
-            if (error) throw error;
-            // Filter out the 'PayAlert' platform entry if it exists
-            const filteredData = (data || []).filter(b => b.name !== 'PayAlert');
-            setBusinesses(filteredData);
-        } catch (err: any) {
+            const { businesses } = await pageApi<{ businesses: Business[] }>('/api/admin/businesses');
+            setBusinesses(businesses);
+        } catch (err: unknown) {
             setError(friendlyErrorMessage(err, 'No pudimos cargar los negocios.'));
             toast.error(friendlyErrorMessage(err, 'No pudimos cargar los negocios.'));
         } finally {
@@ -45,13 +39,10 @@ export default function BusinessesPage() {
         fetchBusinesses();
     }, []);
 
-    const handleDelete = async (id: string) => {
-        if (!confirm('¿Estás seguro de que deseas eliminar este negocio?')) return;
-
+    const handleDelete = (id: string) => askToDelete(async () => {
         setDeleting(true);
         try {
-            const { error } = await supabase.from('businesses').delete().eq('id', id);
-            if (error) throw error;
+            await pageApi(`/api/admin/businesses/${id}`, { method: 'DELETE' });
             setBusinesses(businesses.filter((b) => b.id !== id));
             toast.success('Negocio eliminado');
         } catch (err: unknown) {
@@ -59,10 +50,11 @@ export default function BusinessesPage() {
         } finally {
             setDeleting(false);
         }
-    };
+    });
 
     return (
         <div className="space-y-6">
+            {deleteDialog}
             <div className="flex justify-between items-center">
                 <h1 className="text-3xl font-bold text-gray-800 dark:text-white">Negocios</h1>
                 <Link

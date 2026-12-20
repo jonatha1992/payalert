@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabaseClient';
+import { pageApi, jsonRequest } from '@/lib/ui/pageApi';
 import { Loader2 } from 'lucide-react';
 import { useFormValidation } from '@/hooks/useFormValidation';
 import { validationSchemas } from '@/lib/validation';
@@ -22,28 +22,7 @@ export default function NewBusinessPage() {
         setError(null);
 
         try {
-            await supabase.auth.getUser();
-
-            const settings = {
-                payments: {
-                    mercado_pago: {
-                        access_token: values.mpAccessToken,
-                        public_key: values.mpPublicKey,
-                        enabled: !!values.mpAccessToken
-                    },
-                    uala: {
-                        client_id: values.ualaClientId,
-                        client_secret: values.ualaClientSecret,
-                        enabled: !!values.ualaClientId
-                    }
-                }
-            };
-
-            const { error } = await supabase
-                .from('businesses')
-                .insert([{ name: normalized.name, settings }]);
-
-            if (error) throw error;
+            await pageApi('/api/admin/businesses', jsonRequest('POST', normalized));
 
             toast.success('Negocio creado');
             router.push('/admin/businesses');

@@ -1,10 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-
-const supabase = createClient(supabaseUrl, supabaseServiceKey);
+import type { NextRequest } from 'next/server';
+import { pageRoute, resourceId, sessionBusiness } from '@/lib/server/pageRoutes';
+import { assertTenantStore } from '@/lib/server/tenantStores';
 
 interface ReportFilters {
   businessId: string;
@@ -37,13 +33,16 @@ interface GroupedData {
 }
 
 export async function GET(request: NextRequest) {
-  try {
-    const { searchParams } = new URL(request.url);
+  return pageRoute(request, ['owner'], 'Error interno del servidor', async (db, profile) => {
+    const { searchParams } = request.nextUrl;
+    const businessId = sessionBusiness(profile);
+    const requestedStore = searchParams.get('storeId');
+    const storeId = requestedStore ? await assertTenantStore(db, businessId, resourceId(requestedStore)) : null;
     
     // Parsear filtros
     const filters: ReportFilters = {
-      businessId: searchParams.get('businessId') || '',
-      storeId: searchParams.get('storeId') || undefined,
+      businessId,
+      storeId: storeId ?? undefined,
       startDate: searchParams.get('startDate') || new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
       endDate: searchParams.get('endDate') || new Date().toISOString().split('T')[0],
       type: (searchParams.get('type') as 'income' | 'expense' | 'all') || 'all',
@@ -51,15 +50,7 @@ export async function GET(request: NextRequest) {
       groupBy: (searchParams.get('groupBy') as ReportFilters['groupBy']) || 'day',
     };
 
-    if (!filters.businessId) {
-      return NextResponse.json(
-        { error: 'businessId es requerido' },
-        { status: 400 }
-      );
-    }
-
-    // Construir query base
-    let query = supabase
+    let query = db
       .from('transactions')
       .select(`
         id,
@@ -91,13 +82,7 @@ export async function GET(request: NextRequest) {
 
     const { data: transactions, error } = await query;
 
-    if (error) {
-      console.error('[Reports API] Error fetching transactions:', error);
-      return NextResponse.json(
-        { error: 'Error al obtener transacciones' },
-        { status: 500 }
-      );
-    }
+    if (error) throw error;
 
     const typedTransactions = (transactions || []) as unknown as TransactionRecord[];
 
@@ -183,15 +168,8 @@ export async function GET(request: NextRequest) {
       transactions: typedTransactions.slice(0, 100), // Limitar a 100 para performance
     };
 
-    return NextResponse.json(report, { status: 200 });
-
-  } catch (error) {
-    console.error('[Reports API] Error:', error);
-    return NextResponse.json(
-      { error: 'Error interno del servidor' },
-      { status: 500 }
-    );
-  }
+    return report;
+  });
 }
 
 // Funciones de agrupación

@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Users, UserPlus, X } from 'lucide-react';
-import { supabase } from '@/lib/supabaseClient';
+import { pageApi, jsonRequest } from '@/lib/ui/pageApi';
 import { useAuth } from '@/components/AuthProvider';
 import { toast } from 'sonner';
+import { useDeleteConfirmation } from '@/components/ui/useDeleteConfirmation';
 import { useFormValidation } from '@/hooks/useFormValidation';
 import { validationSchemas } from '@/lib/validation';
 import { FormField } from '@/components/FormField';
@@ -25,43 +26,35 @@ import { FormField } from '@/components/FormField';
 
     export default function EmployeesPage() {
         const { profile } = useAuth();
+    const { askToDelete, deleteDialog } = useDeleteConfirmation('¿Eliminar empleado? Perderá acceso inmediato.');
         const [employees, setEmployees] = useState<Employee[]>([]);
         const [stores, setStores] = useState<Store[]>([]);
         const [loading, setLoading] = useState(true);
         const [isModalOpen, setIsModalOpen] = useState(false);
-        const employeeForm = useFormValidation(validationSchemas.employee, { first_name: '', last_name: '', email: '', password: '', assigned_store_id: '' });
+        const [editingEmployeeId, setEditingEmployeeId] = useState<string | null>(null);
+        const employeeForm = useFormValidation(editingEmployeeId ? validationSchemas.employeeUpdate : validationSchemas.employee, { first_name: '', last_name: '', email: '', password: '', assigned_store_id: '' });
         const { values: newEmployee, change, errorFor, submit, isValid, submitting: createLoading } = employeeForm;
 
-        useEffect(() => {
-            if (profile?.business_id) {
-                fetchEmployees();
-                fetchStores();
-            }
-        }, [profile]);
-
-        const fetchStores = async () => {
-            const { data } = await supabase.from('stores').select('id, name').eq('business_id', profile?.business_id);
-            if (data) setStores(data);
-        };
-
-        const fetchEmployees = async () => {
+        const fetchEmployees = useCallback(async () => {
             try {
-                const { data, error } = await supabase
-                    .from('users')
-                    .select('*')
-                    .eq('business_id', profile?.business_id)
-                    .eq('role', 'employee');
-
-                if (error) throw error;
-                setEmployees(data || []);
-            } catch (error) {
-                console.error('Error fetching employees:', error);
+                const { employees } = await pageApi<{ employees: Employee[] }>('/api/employees');
+                setEmployees(employees);
+            } catch {
+                toast.error('No pudimos cargar los empleados.');
             } finally {
                 setLoading(false);
             }
-        };
+        }, []);
 
-        const [editingEmployeeId, setEditingEmployeeId] = useState<string | null>(null);
+        useEffect(() => {
+            if (!profile?.business_id) return;
+            const controller = new AbortController();
+            void fetchEmployees();
+            void pageApi<{ stores: Store[] }>('/api/stores', { signal: controller.signal })
+                .then(({ stores }) => setStores(stores))
+                .catch(() => { if (!controller.signal.aborted) toast.error('No pudimos cargar las sucursales.'); });
+            return () => controller.abort();
+        }, [profile?.business_id, fetchEmployees]);
 
         const openEditModal = (emp: Employee) => {
             change('first_name', emp.first_name); change('last_name', emp.last_name); change('email', emp.email);
@@ -73,62 +66,15 @@ import { FormField } from '@/components/FormField';
         const handleSaveEmployee = async (e: React.FormEvent) => {
             await submit(e, async (normalized) => {
             try {
-                if (editingEmployeeId) {
-                    // Update
-                    const { error } = await supabase
-                        .from('users')
-                        .update({
-                            first_name: normalized.first_name,
-                            last_name: normalized.last_name,
-                            assigned_store_id: normalized.assigned_store_id || null
-                        })
-                        .eq('id', editingEmployeeId);
-
-                    if (error) throw error;
-                    toast.success('Empleado actualizado exitosamente');
-                } else {
-                    // Create
-                    const { data: authData, error: authError } = await supabase.auth.signUp({
-                        email: normalized.email,
-                        password: normalized.password,
-                        options: {
-                            data: {
-                                first_name: normalized.first_name,
-                                last_name: normalized.last_name,
-                                role: 'employee',
-                                business_id: profile?.business_id
-                            }
-                        }
-                    });
-
-                    if (authError) throw authError;
-
-                    if (authData.user) {
-                        const { error: profileError } = await supabase
-                            .from('users')
-                            .insert([{
-                                id: authData.user.id,
-                                email: normalized.email,
-                                first_name: normalized.first_name,
-                                last_name: normalized.last_name,
-                                role: 'employee',
-                                business_id: profile?.business_id,
-                                assigned_store_id: normalized.assigned_store_id || null, // New Field
-                                created_at: new Date().toISOString(),
-                                updated_at: new Date().toISOString()
-                            }]);
-
-                        if (profileError && profileError.code !== '23505') throw profileError;
-                    }
-                    toast.success('Empleado creado exitosamente');
-                }
+                const url = editingEmployeeId ? `/api/employees/${editingEmployeeId}` : '/api/employees';
+                await pageApi(url, jsonRequest(editingEmployeeId ? 'PATCH' : 'POST', normalized));
+                toast.success(editingEmployeeId ? 'Empleado actualizado exitosamente' : 'Empleado creado exitosamente');
 
             await fetchEmployees();
             setIsModalOpen(false);
             change('first_name', ''); change('last_name', ''); change('email', ''); change('password', ''); change('assigned_store_id', '');
             setEditingEmployeeId(null);
         } catch (error: unknown) {
-            console.error('Error saving employee:', error);
             toast.error(editingEmployeeId ? 'Error al actualizar: ' + (error instanceof Error ? error.message : 'Error desconocido') : 'Error al crear: ' + (error instanceof Error ? error.message : 'Error desconocido'));
         }
             });
@@ -136,6 +82,7 @@ import { FormField } from '@/components/FormField';
 
     return (
         <div className="space-y-6">
+            {deleteDialog}
             <div className="flex justify-between items-center">
                 <h1 className="text-3xl font-bold text-gray-800 dark:text-white">Empleados</h1>
                 <button 
@@ -204,19 +151,15 @@ import { FormField } from '@/components/FormField';
                                         </button>
                                         <button 
                                             className="text-red-600 hover:text-red-900 dark:hover:text-red-400"
-                                            onClick={async () => {
-                                                if (confirm('¿Eliminar empleado? Perderá acceso inmediato.')) {
-                                                    try {
-                                                        const { error } = await supabase.from('users').delete().eq('id', emp.id);
-                                                        if (error) throw error;
-                                                        fetchEmployees();
-                                                        toast.success('Empleado eliminado');
-                                                    } catch (err: unknown) {
-                                                        console.error(err);
-                                                        toast.error('Error al eliminar: ' + (err instanceof Error ? err.message : 'Error desconocido'));
-                                                    }
+                                            onClick={() => askToDelete(async () => {
+                                                try {
+                                                    await pageApi(`/api/employees/${emp.id}`, { method: 'DELETE' });
+                                                    void fetchEmployees();
+                                                    toast.success('Empleado eliminado');
+                                                } catch (err: unknown) {
+                                                    toast.error('Error al eliminar: ' + (err instanceof Error ? err.message : 'Error desconocido'));
                                                 }
-                                            }}
+                                            })}
                                         >
                                             Eliminar
                                         </button>
