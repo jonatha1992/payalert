@@ -8,6 +8,7 @@ import { useFormValidation } from "@/hooks/useFormValidation";
 import { FormField } from "@/components/FormField";
 import { integrationCredentialSchemas } from "@/lib/validation/integrations";
 import { IntegrationHelp } from "@/components/IntegrationHelp";
+import { useDeleteConfirmation } from "@/components/ui/useDeleteConfirmation";
 import { pageApi } from '@/lib/ui/pageApi';
 import { useAuth } from "@/components/AuthProvider";
 import { toast } from "sonner";
@@ -95,6 +96,9 @@ function statusClass(status: string) {
 
 export default function IntegrationsPage() {
   const { profile } = useAuth();
+  const { askToDelete, deleteDialog } = useDeleteConfirmation(
+    "¿Eliminar esta integración? Vas a dejar de recibir sus alertas.",
+  );
   const [loading, setLoading] = useState(false);
   const [healthCheckId, setHealthCheckId] = useState<string | null>(null);
   const [syncingId, setSyncingId] = useState<string | null>(null);
@@ -193,26 +197,22 @@ export default function IntegrationsPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("¿Eliminar esta integración? Dejarás de recibir alertas."))
-      return;
     try {
-      const response = await fetch(
-        `/api/integrations/${encodeURIComponent(id)}`,
-        { method: "DELETE" },
-      );
-      const data = await response.json();
-      if (!response.ok)
-        throw new Error(data.error || "Error al eliminar integración");
+      await pageApi<{ success: true }>(`/api/integrations/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
       setConnections((previous) =>
         previous.filter((connection) => connection.id !== id),
       );
       toast.success("Integración eliminada");
     } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Error al eliminar integración",
-      );
+      toast.error("No pudimos eliminar la integración", {
+        description: error instanceof TypeError
+          ? "No pudimos conectar con el servidor. Revisá tu conexión e intentá de nuevo."
+          : error instanceof Error ? error.message : undefined,
+        duration: Infinity,
+        closeButton: true,
+      });
     }
   };
 
@@ -292,6 +292,7 @@ export default function IntegrationsPage() {
 
   return (
     <div className="space-y-8">
+      {deleteDialog}
       <h1 className="text-3xl font-bold text-gray-800 dark:text-white">Integraciones</h1>
       <div className="grid min-w-0 grid-cols-1 items-stretch gap-4 md:grid-cols-2">
         <ProviderCard title="Mercado Pago" icon={<ProviderLogo provider="mercadopago" />} status={mercadoPagoStatus} statusClassName={mercadoPagoStatusClass} description="Conectá tu cuenta para recibir confirmaciones de pagos." steps={["Conectar", "Autorizar en Mercado Pago", "Listo"]}>
@@ -398,8 +399,9 @@ export default function IntegrationsPage() {
                         : "Verificar"}
                   </button>
                   <button
-                    onClick={() => void handleDelete(connection.id)}
-                    className="text-red-500 hover:text-red-700 p-2 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+                    type="button"
+                    onClick={() => askToDelete(() => handleDelete(connection.id))}
+                    className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg p-2 text-red-600 hover:bg-red-50 hover:text-red-700 focus-visible:outline-2 dark:text-red-400 dark:hover:bg-red-900/20"
                     aria-label="Eliminar integración"
                   >
                     <Trash2 size={18} />

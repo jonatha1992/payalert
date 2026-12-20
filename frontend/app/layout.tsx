@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
 import AppVersion from "@/components/AppVersion";
+import MadeBy from "@/components/MadeBy";
 import { Toaster } from "sonner";
 import { QueryProvider } from "@/components/QueryProvider";
 
@@ -46,8 +47,9 @@ export default function RootLayout({
         <QueryProvider>
           <AuthProvider>
             <main className="flex-1">{children}</main>
-            <footer className="w-full px-3 py-2">
+            <footer className="flex w-full flex-wrap items-center justify-center gap-x-4 px-3 py-2">
               <AppVersion />
+              <MadeBy />
             </footer>
             <Toaster richColors position="top-right" />
           </AuthProvider>

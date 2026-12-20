@@ -11,7 +11,7 @@
   4. Para MP OAuth, el usuario inicia `GET /api/integrations/mercadopago`; el servidor crea state ligado a sesión/tenant y redirige al proveedor.
   5. El callback intercambia autorización, valida state/tenant y guarda credenciales cifradas; UI indica conexión.
   6. Alternativamente, se crea conexión por API si el conector/credencial está soportado y el formulario lo permite.
-  7. Al desconectar, servidor elimina/inhabilita credenciales y deja de enrutar eventos.
+  7. Al desconectar, la pantalla advierte que dejarán de llegar alertas y pide confirmación. Cancelar no envía la solicitud. Al confirmar, el servidor elimina/inhabilita credenciales y deja de enrutar eventos; la pantalla notifica el resultado y retira la cuenta solo si se desconectó.
 - **Alternativos:** A1 state expirado/consumido → no guardar y mostrar error seguro. A2 cuenta duplicada en otro negocio → rechazar. A3 proveedor no disponible/credencial inválida → conservar conexión en estado seguro, no exponer secreto. A4 usuario sin permiso/tenant → 401/403; no escribir.
 - **Postcondición:** conexión queda registrada/actualizada o desconectada; logs/auditoría omiten secretos. Estado sigue RN-09.
 - **Cumple:** RF-02, RF-03; RN-01, RN-02, RN-08, RN-12.

@@ -16,6 +16,7 @@
 - Las páginas consultan datos por API de sesión. Sucursales, empleados, gastos y configuración usan el negocio del perfil servidor; el empleado solo puede consultar el nombre de su sucursal asignada. La administración de negocios y usuarios sigue siendo global para `admin`; los cobros se limitan al negocio del `owner` vía `client_apps`.
 - Los listados admin de usuarios y cobros devuelven total exacto y páginas de 50 por defecto (máximo 100), con orden secundario por ID. Los filtros de usuarios se aplican en el servidor antes de contar y paginar.
 - /api/admin/apps: admin ve todas; owner solo las apps de su negocio (client_apps.business_id).
+- Integraciones (Control Apps #38766, CU-01): el diálogo compartido confirma la desconexión y Sonner informa el resultado. El pie global carga el SVG local de TecnoFusion de forma diferida, sin llamadas nuevas a la API.
 
 ## Pendientes
 - `MP_OAUTH_REDIRECT_URI` sigue apuntando a `payalert-kappa.vercel.app`; migrar la URL registrada en Mercado Pago y el webhook antes de apagar Vercel.
