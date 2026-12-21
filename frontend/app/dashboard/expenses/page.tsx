@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import { DollarSign, Plus, X, Calendar, MapPin, Tag } from 'lucide-react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { DollarSign, Plus, X, Calendar, MapPin, Tag, Search, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
 import { pageApi, jsonRequest } from '@/lib/ui/pageApi';
 import { useAuth } from '@/components/AuthProvider';
 import { toast } from 'sonner';
@@ -24,6 +24,40 @@ interface Store {
     name: string;
 }
 
+type SortKey = 'created_at' | 'description' | 'category' | 'amount';
+type SortState = { key: SortKey; dir: 'asc' | 'desc' };
+
+const controlClass = 'min-h-11 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-white px-3 py-2 text-sm';
+const clearClass = 'inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-300 dark:border-gray-600 px-3 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700';
+
+function SortableHeader({ label, sortKey, sort, onSort, align = 'left', sticky }: {
+    label: string;
+    sortKey: SortKey;
+    sort: SortState;
+    onSort: (key: SortKey) => void;
+    align?: 'left' | 'right';
+    sticky?: boolean;
+}) {
+    const active = sort.key === sortKey;
+    const Icon = active ? (sort.dir === 'asc' ? ArrowUp : ArrowDown) : ArrowUpDown;
+    return (
+        <th
+            scope="col"
+            aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+            className={`px-6 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider ${align === 'right' ? 'text-right' : 'text-left'} ${sticky ? 'sticky left-0 z-30 bg-gray-50 dark:bg-gray-900' : ''}`}
+        >
+            <button
+                type="button"
+                onClick={() => onSort(sortKey)}
+                className={`inline-flex min-h-11 items-center gap-2 ${align === 'right' ? 'flex-row-reverse' : ''} ${active ? 'text-gray-900 dark:text-white' : ''}`}
+            >
+                {label}
+                <Icon size={14} aria-hidden="true" />
+            </button>
+        </th>
+    );
+}
+
 export default function ExpensesPage() {
     const { profile } = useAuth();
     const { askToDelete, deleteDialog } = useDeleteConfirmation('¿Estás seguro de eliminar este gasto?');
@@ -35,6 +69,37 @@ export default function ExpensesPage() {
     const { values: newExpense, change, errorFor, submit, isValid, submitting: createLoading } = expenseForm;
 
     const CATEGORIES = ['Insumos', 'Mantenimiento', 'Salarios', 'Alquiler', 'Servicios', 'Otros'];
+    const [query, setQuery] = useState('');
+    const [categoryFilter, setCategoryFilter] = useState('');
+    const [sort, setSort] = useState<SortState>({ key: 'created_at', dir: 'desc' });
+
+    const hasFilters = query.trim() !== '' || categoryFilter !== '';
+    const visibleExpenses = useMemo(() => {
+        const term = query.trim().toLowerCase();
+        const filtered = expenses.filter((expense) => {
+            if (categoryFilter && expense.category !== categoryFilter) return false;
+            if (!term) return true;
+            return [expense.description, expense.store?.name ?? '', expense.category]
+                .some((value) => value.toLowerCase().includes(term));
+        });
+        const direction = sort.dir === 'asc' ? 1 : -1;
+        return filtered.sort((a, b) => {
+            if (sort.key === 'amount') return (a.amount - b.amount) * direction;
+            if (sort.key === 'created_at') return (new Date(a.created_at).getTime() - new Date(b.created_at).getTime()) * direction;
+            const left = sort.key === 'category' ? a.category : a.description;
+            const right = sort.key === 'category' ? b.category : b.description;
+            return left.localeCompare(right, 'es') * direction;
+        });
+    }, [expenses, query, categoryFilter, sort]);
+
+    const toggleSort = (key: SortKey) => setSort((current) => ({
+        key,
+        dir: current.key === key && current.dir === 'asc' ? 'desc' : 'asc',
+    }));
+    const clearFilters = () => {
+        setQuery('');
+        setCategoryFilter('');
+    };
 
     const fetchData = useCallback(async () => {
         try {
@@ -109,21 +174,54 @@ export default function ExpensesPage() {
                 </div>
             ) : (
                 <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
+                    <div className="flex flex-wrap items-center gap-3 p-4 border-b border-gray-200 dark:border-gray-700">
+                        <div className="relative min-w-40 flex-1">
+                            <Search aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                            <input
+                                type="search"
+                                aria-label="Buscar gastos"
+                                placeholder="Descripción, sucursal o categoría…"
+                                value={query}
+                                maxLength={200}
+                                onChange={(event) => setQuery(event.target.value)}
+                                className={`${controlClass} w-full pl-10 pr-4`}
+                            />
+                        </div>
+                        <label htmlFor="expense-category-filter" className="sr-only">Categoría</label>
+                        <select
+                            id="expense-category-filter"
+                            value={categoryFilter}
+                            onChange={(event) => setCategoryFilter(event.target.value)}
+                            className={controlClass}
+                        >
+                            <option value="">Todas las categorías</option>
+                            {CATEGORIES.map((category) => (
+                                <option key={category} value={category}>{category}</option>
+                            ))}
+                        </select>
+                        {hasFilters && (
+                            <button type="button" onClick={clearFilters} className={clearClass}>Limpiar filtros</button>
+                        )}
+                        <span role="status" className="text-sm text-gray-500 tabular-nums">
+                            {visibleExpenses.length} de {expenses.length} gastos
+                        </span>
+                    </div>
+                    <div className="max-h-[65vh] overflow-auto" role="region" aria-label="Tabla de gastos" tabIndex={0}>
                     <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                        <thead className="bg-gray-50 dark:bg-gray-900/50">
+                        <thead className="sticky top-0 z-20 bg-gray-50 dark:bg-gray-900">
                             <tr>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Fecha</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Descripción</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sucursal</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Categoría</th>
-                                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Monto</th>
-                                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Acciones</th>
+                                <SortableHeader label="Fecha" sortKey="created_at" sort={sort} onSort={toggleSort} sticky />
+                                <SortableHeader label="Descripción" sortKey="description" sort={sort} onSort={toggleSort} />
+                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sucursal</th>
+                                <SortableHeader label="Categoría" sortKey="category" sort={sort} onSort={toggleSort} />
+                                <SortableHeader label="Monto" sortKey="amount" sort={sort} onSort={toggleSort} align="right" />
+                                <th scope="col" className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Acciones</th>
                             </tr>
                         </thead>
                         <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                            {expenses.map((expense) => (
+                            {visibleExpenses.map((expense) => (
                                 <tr key={expense.id}>
-                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                                    <td className="sticky left-0 bg-white dark:bg-gray-800 px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400 tabular-nums">
                                         <div className="flex items-center">
                                             <Calendar size={16} className="mr-2 text-gray-400" />
                                             {new Date(expense.created_at).toLocaleDateString()}
@@ -160,6 +258,13 @@ export default function ExpensesPage() {
                             ))}
                         </tbody>
                     </table>
+                    </div>
+                    {!visibleExpenses.length && (
+                        <div className="p-8 text-center text-gray-500">
+                            Sin resultados para estos filtros.{' '}
+                            <button type="button" onClick={clearFilters} className="underline">Limpiar filtros</button>
+                        </div>
+                    )}
                 </div>
             )}
 
