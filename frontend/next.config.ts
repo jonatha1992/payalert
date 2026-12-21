@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import { execFileSync } from "node:child_process";
 import { buildSecurityHeaders } from "./lib/securityHeaders";
+import pkg from "./package.json";
 
 const appVersion = process.env.NEXT_PUBLIC_APP_VERSION || process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || (() => {
   try {
@@ -18,14 +19,21 @@ const buildTime = new Intl.DateTimeFormat("en-GB", {
   hourCycle: "h23",
 }).format(new Date()).replace(",", "");
 
+const defaultRuntimeCaching = require("next-pwa/cache");
+
 const withPWA = require("next-pwa")({
   dest: "public",
   disable: process.env.NODE_ENV === "development",
+  runtimeCaching: [
+    { urlPattern: /\/version\.json$/, handler: "NetworkOnly" },
+    ...defaultRuntimeCaching,
+  ],
 });
 
 const nextConfig: NextConfig = {
   ...(process.env.DOCKER_BUILD === "1" ? { output: "standalone" as const } : {}),
   env: {
+    NEXT_PUBLIC_APP_SEMVER: pkg.version,
     NEXT_PUBLIC_APP_VERSION: appVersion,
     NEXT_PUBLIC_BUILD_TIME: buildTime,
   },

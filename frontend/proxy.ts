@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 
 export async function proxy(request: NextRequest) {
     const pathname = request.nextUrl.pathname
-    if (pathname === '/privacidad' || pathname === '/terminos' || pathname === '/auth/callback' || pathname.startsWith('/auth/callback/') || pathname === '/forgot-password' || pathname === '/reset-password') {
+    if (pathname === '/privacidad' || pathname === '/terminos' || pathname === '/version.json' || pathname === '/auth/callback' || pathname.startsWith('/auth/callback/') || pathname === '/forgot-password' || pathname === '/reset-password') {
         return NextResponse.next()
     }
 

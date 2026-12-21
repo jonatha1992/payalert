@@ -12,6 +12,7 @@ describe('Next build version configuration', () => {
     vi.stubEnv('VERCEL_GIT_COMMIT_SHA', 'abcdef0123456789');
     let config = await import('../next.config').then((module) => module.default);
     expect(config.env?.NEXT_PUBLIC_APP_VERSION).toBe('manual');
+    expect(config.env?.NEXT_PUBLIC_APP_SEMVER).toMatch(/^\d+\.\d+\.\d+$/);
     vi.resetModules();
     vi.stubEnv('NEXT_PUBLIC_APP_VERSION', '');
     config = await import('../next.config').then((module) => module.default);
