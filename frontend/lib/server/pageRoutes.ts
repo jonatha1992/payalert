@@ -13,7 +13,8 @@ export async function pageRoute(
 ) {
   try {
     const profile = requireRole(await getSessionProfile(request), roles);
-    return NextResponse.json(await run(getServiceClient(), profile));
+    const result = await run(getServiceClient(), profile);
+    return result instanceof Response ? result : NextResponse.json(result);
   } catch (error) {
     const denied = scopeErrorResponse(error);
     if (denied) return denied;

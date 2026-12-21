@@ -10,7 +10,7 @@
   3. El servidor aplica tenant/rol/sucursal antes de consultar la base.
   4. Usuario selecciona filtros admitidos, paginación y orden mostrado.
   5. Servidor valida y limita parámetros, consulta datos y devuelve totales/páginas.
-  6. Para CSV, UI pide `format=csv`; servidor arma descarga de los resultados permitidos.
+  6. Para CSV, UI pide `format=csv`; en Reportes Financieros el servidor transmite todo el intervalo de los filtros aplicados, sin limitarlo a la página visible.
 - **Alternativos:** rango o filtro inválido → 400; scope no autorizado → 401/403; página excede límites → rechazo o límite explícito; consulta sin resultados → estado vacío.
 - **Postcondición:** datos agregados o movimientos filtrados se muestran/descargan; no cambia estado financiero.
 - **Cumple:** RF-11, RF-12; RN-01, RN-02, RN-20.

@@ -4,15 +4,16 @@ import { useState } from 'react';
 import { BarChart3, Download, FileSpreadsheet, FileText, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
 import { ChartsTab } from './ChartsTab';
-import { exportReportCsv } from './exportReport';
 import { OverviewTab } from './OverviewTab';
 import { ReportFiltersPanel } from './ReportFiltersPanel';
 import { TransactionsTab } from './TransactionsTab';
 import { useReport } from './useReport';
 
+const exportClass = 'flex items-center space-x-2 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 text-gray-900 dark:text-white px-4 py-2 rounded-lg transition-colors';
+
 export default function ReportsPage() {
   const { profile } = useAuth();
-  const { stores, loading, reportData, filters, setFilters, fetchReport } = useReport(profile?.business_id);
+  const { stores, loading, listingLoading, reportData, filters, setFilters, fetchReport, fetchTransactions, listOptions, csvUrl } = useReport(profile?.business_id);
   const [activeTab, setActiveTab] = useState<'overview' | 'transactions' | 'charts'>('overview');
 
   return (
@@ -35,16 +36,19 @@ export default function ReportsPage() {
             className="flex items-center space-x-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-4 py-2 rounded-lg transition-colors"
           >
             <RefreshCw size={18} className={loading ? 'animate-spin' : ''} />
-            <span>Actualizar</span>
+            <span>{loading ? 'Actualizando…' : 'Actualizar'}</span>
           </button>
-          <button
-            onClick={() => reportData && exportReportCsv(reportData.transactions, filters)}
-            disabled={!reportData || loading}
-            className="flex items-center space-x-2 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 text-gray-900 dark:text-white hover:bg-gray-50 dark:hover:bg-gray-600 disabled:opacity-50 px-4 py-2 rounded-lg transition-colors"
-          >
-            <Download size={18} />
-            <span>Exportar CSV</span>
-          </button>
+          {csvUrl && !loading ? (
+            <a href={csvUrl} download className={`${exportClass} hover:bg-gray-50 dark:hover:bg-gray-600`}>
+              <Download size={18} aria-hidden="true" />
+              <span>Exportar CSV</span>
+            </a>
+          ) : (
+            <button type="button" disabled className={`${exportClass} opacity-50`}>
+              <Download size={18} aria-hidden="true" />
+              <span>Exportar CSV</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -94,7 +98,7 @@ export default function ReportsPage() {
           )}
 
           {activeTab === 'transactions' && (
-            <TransactionsTab data={reportData} />
+            <TransactionsTab key={listOptions.search} data={reportData} options={listOptions} loading={listingLoading} onChange={fetchTransactions} />
           )}
         </>
       )}

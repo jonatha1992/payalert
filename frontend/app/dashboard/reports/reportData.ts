@@ -20,7 +20,7 @@ export interface ReportFilters {
   groupBy: 'day' | 'week' | 'month' | 'store' | 'category';
 }
 
-export interface ReportData {
+export interface ReportData extends ReportListing {
   filters: ReportFilters;
   summary: {
     income: number;
@@ -58,14 +58,18 @@ export interface ReportData {
     balance: number;
     count: number;
   }>;
+}
+
+export interface ReportListing {
+  pagination: { page: number; pageSize: number; total: number };
   transactions: Array<{
     id: string;
     type: 'income' | 'expense';
     amount: number;
-    description: string;
-    category: string;
-    store_id: string;
+    description: string | null;
+    category: string | null;
+    store_id: string | null;
     created_at: string;
-    stores?: { name: string };
+    stores: { name: string } | null;
   }>;
 }
