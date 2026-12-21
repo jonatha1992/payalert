@@ -42,3 +42,21 @@ export async function transitionCharge(id: string, from: HubChargeStatus, to: Tr
   if (error) throw error;
   return data as HubCharge | null;
 }
+
+export async function expirePendingCharges(db: ReturnType<typeof getServiceClient>): Promise<number> {
+  const cutoff = new Date().toISOString();
+  let expired = 0;
+  for (let batch = 0; batch < 100; batch += 1) {
+    const { data: candidates, error: readError } = await db.from('hub_charges').select('id')
+      .eq('status', 'pending').lt('expires_at', cutoff).order('expires_at').order('id').limit(100);
+    if (readError) throw readError;
+    if (!candidates?.length) break;
+
+    const { data: updated, error: writeError } = await db.from('hub_charges')
+      .update({ status: 'expired', last_error: null, updated_at: new Date().toISOString() })
+      .in('id', candidates.map(({ id }) => id)).eq('status', 'pending').lt('expires_at', cutoff).select('id');
+    if (writeError) throw writeError;
+    expired += updated?.length ?? 0;
+  }
+  return expired;
+}
