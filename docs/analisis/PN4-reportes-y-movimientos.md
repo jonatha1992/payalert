@@ -7,7 +7,7 @@
 - **Flujo principal:**
   1. Actor abre `/dashboard/reports` o dashboard.
   2. UI consulta `/api/reports`, `/api/stats/dashboard` o `/api/reports/movements`.
-  3. El servidor aplica tenant/rol/sucursal antes de consultar la base.
+  3. El servidor aplica tenant/rol/sucursal antes de consultar movimientos; `/api/stats/dashboard` requiere sesión owner y valida que el negocio y la sucursal solicitados pertenezcan a su ámbito.
   4. Usuario selecciona filtros admitidos, paginación y orden mostrado.
   5. Servidor valida y limita parámetros, consulta datos y devuelve totales/páginas.
   6. Para CSV, UI pide `format=csv`; en Reportes Financieros el servidor transmite todo el intervalo de los filtros aplicados, sin limitarlo a la página visible.

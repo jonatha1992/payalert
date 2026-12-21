@@ -16,6 +16,7 @@
 - Las páginas consultan datos por API de sesión. Sucursales, empleados, gastos y configuración usan el negocio del perfil servidor; el empleado solo puede consultar el nombre de su sucursal asignada. La administración de negocios y usuarios sigue siendo global para `admin`; los cobros se limitan al negocio del `owner` vía `client_apps`.
 - Los listados admin de usuarios y cobros devuelven total exacto y páginas de 50 por defecto (máximo 100), con orden secundario por ID. Los filtros de usuarios se aplican en el servidor antes de contar y paginar.
 - Reportes financieros (Control Apps #39891): agregan todo el intervalo por lotes, listan 50 transacciones por página (máximo 100) con total exacto y transmiten el CSV completo del intervalo; se conserva el ámbito del negocio de la sesión.
+- Estadísticas del dashboard (Control Apps #39892): agregan ambos períodos en lotes y consultan las últimas 10 aparte; se limitan al negocio de la sesión owner.
 - /api/admin/apps: admin ve todas; owner solo las apps de su negocio (client_apps.business_id).
 - Integraciones (Control Apps #38766, CU-01): el diálogo compartido confirma la desconexión y Sonner informa el resultado. El pie global carga el SVG local de TecnoFusion de forma diferida, sin llamadas nuevas a la API.
 
