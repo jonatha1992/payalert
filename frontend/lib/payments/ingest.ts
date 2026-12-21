@@ -2,8 +2,8 @@ import { ProviderError } from './connectors/errors';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { reconcileDeviceNotificationHint } from './notificationHintReconciliation';
 import { asIdentifier, readWebhookBody } from './connectors/payload';
-import { matchTransaction, type MatchEvidence, type MatchResult } from './matching';
-import type { ExpectedPayment, ExpectedPaymentStatus, MovementStatus, NormalizedTransaction,
+import { matchTransaction, type MatchEvidence, type MatchingExpectedPayment, type MatchResult } from './matching';
+import type { MovementStatus, NormalizedTransaction,
   PaymentConnection, PaymentConnector, Provider, WebhookRequest } from './types';
 
 export type WebhookLogStatus = 'unmatched' | 'invalid' | 'ignored' | 'failed' | 'processed' | 'duplicate';
@@ -32,6 +32,12 @@ export interface PaymentAuditEntry {
 
 export type StatusTransitionPolicy = (previous: MovementStatus, next: MovementStatus) => boolean;
 
+export type MatchScope = { id: string; businessId: string; storeId: string | null };
+
+export type ExpectedPaymentMatch =
+  | { status: 'MATCHED'; id: string }
+  | { status: 'MANUAL_REVIEW'; candidates: { id: string; evidence: MatchEvidence }[] };
+
 export interface PaymentsRepository {
   /** Database client is available to server adapters for hint reconciliation. */
   db?: SupabaseClient;
@@ -48,9 +54,9 @@ export interface PaymentsRepository {
   upsertTransaction(
     businessId: string, storeId: string | null, tx: NormalizedTransaction, canTransition: StatusTransitionPolicy,
   ): Promise<{ id: string; created: boolean; previousStatus: MovementStatus | null }>;
-  listOpenExpectedPayments(businessId: string, storeId?: string | null): Promise<ExpectedPayment[]>;
-  /** Persist only a WAITING candidate owned by the transaction's business and store. */
-  markExpectedPayment(id: string, status: ExpectedPaymentStatus, transactionId: string, evidence?: MatchEvidence): Promise<void>;
+  listOpenExpectedPayments(businessId: string, storeId: string | null): Promise<MatchingExpectedPayment[]>;
+  /** Reuse the persisted movement ID and ingestion scope; only update candidates that are still WAITING. */
+  persistExpectedPaymentMatch(scope: MatchScope, match: ExpectedPaymentMatch): Promise<void>;
   logWebhook(entry: WebhookLogEntry): Promise<void>;
   audit(entry: PaymentAuditEntry): Promise<void>;
 }
@@ -151,22 +157,23 @@ export async function ingestWebhook({
     const changed = persisted.created || (persisted.previousStatus !== null && canTransitionStatus(persisted.previousStatus, tx.status));
     result = { httpStatus: 200, outcome: changed ? 'processed' : 'duplicate', transactionId: persisted.id };
     if (changed && tx.status === 'CONFIRMED') {
-          const candidates = await repo.listOpenExpectedPayments(connection.businessId, connection.storeId);
-          // Preserve the tenant/store boundary even if an adapter accidentally returns extra rows.
-          const scoped = candidates.filter((candidate) => candidate.businessId === connection.businessId
-            && (connection.storeId === null || candidate.storeId === connection.storeId));
-          result.match = matchTransaction(tx, scoped);
-          if (result.match.decision === 'AUTO' && result.match.expectedPaymentId) {
-            await repo.markExpectedPayment(result.match.expectedPaymentId, 'MATCHED', persisted.id);
-          } else if (result.match.decision === 'MANUAL_REVIEW' || result.match.decision === 'SUGGESTED') {
-            for (const candidate of result.match.candidates.filter((item) => item.evidence)) {
-              await repo.markExpectedPayment(candidate.id, 'MANUAL_REVIEW', persisted.id, candidate.evidence);
-            }
-          }
-          result.notify = true;
-          result.notification = { amount: tx.amount, currency: tx.currency, occurredAt: tx.occurredAt,
-            storeId: connection.storeId, provider: tx.provider };
-        }
+      const { businessId, storeId } = connection;
+      const scope = { id: persisted.id, businessId, storeId };
+      const candidates = await repo.listOpenExpectedPayments(businessId, storeId);
+      // Preserve the tenant/store boundary even if an adapter accidentally returns extra rows.
+      const scoped = candidates.filter(candidate => candidate.businessId === businessId
+        && (storeId === null || candidate.storeId === storeId));
+      const match = result.match = matchTransaction(tx, scoped);
+      if (match.decision === 'AUTO' && match.expectedPaymentId) {
+        await repo.persistExpectedPaymentMatch(scope, { status: 'MATCHED', id: match.expectedPaymentId });
+      } else if (match.decision === 'MANUAL_REVIEW' || match.decision === 'SUGGESTED') {
+        const candidatesWithEvidence = match.candidates.flatMap(({ id, evidence }) => evidence ? [{ id, evidence }] : []);
+        await repo.persistExpectedPaymentMatch(scope, { status: 'MANUAL_REVIEW', candidates: candidatesWithEvidence });
+      }
+      result.notify = true;
+      result.notification = { amount: tx.amount, currency: tx.currency, occurredAt: tx.occurredAt,
+        storeId, provider: tx.provider };
+    }
     if (changed) {
       await repo.audit({ action: 'payment_ingested', businessId: connection.businessId, connectionId: connection.id,
         transactionId: persisted.id, previousStatus: persisted.previousStatus, status: tx.status, occurredAt: receivedAt });

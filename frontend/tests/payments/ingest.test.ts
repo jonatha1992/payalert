@@ -35,6 +35,7 @@ class MemoryRepository implements PaymentsRepository {
   rows = new Map<string, { id: string; businessId: string; storeId: string | null; tx: NormalizedTransaction }>();
   logs: Parameters<PaymentsRepository['logWebhook']>[0][] = [];
   audits: Parameters<PaymentsRepository['audit']>[0][] = [];
+  matchWrites: Parameters<PaymentsRepository['persistExpectedPaymentMatch']>[] = [];
   expected: ExpectedPayment[] = [];
   marked: { id: string; status: string; transactionId: string }[] = [];
   async findConnectionByProviderAccount(provider: Provider, account: string) {
@@ -61,10 +62,18 @@ class MemoryRepository implements PaymentsRepository {
     return this.expected.filter((e) => e.businessId === businessId &&
       (storeId == null || e.storeId === storeId) && e.status === 'WAITING');
   }
-  async markExpectedPayment(id: string, status: ExpectedPayment['status'], transactionId: string) {
-    this.marked.push({ id, status, transactionId });
-    const item = this.expected.find((e) => e.id === id);
-    if (item) item.status = status;
+  async persistExpectedPaymentMatch(...args: Parameters<PaymentsRepository['persistExpectedPaymentMatch']>) {
+    this.matchWrites.push(args);
+    const [scope, match] = args;
+    const ids = match.status === 'MATCHED' ? [match.id] : match.candidates.map(candidate => candidate.id);
+    for (const id of ids) {
+      const item = this.expected.find(e => e.id === id && e.status === 'WAITING'
+        && e.businessId === scope.businessId && (scope.storeId === null || e.storeId === scope.storeId));
+      if (item) {
+        item.status = match.status;
+        this.marked.push({ id, status: match.status, transactionId: scope.id });
+      }
+    }
   }
   async logWebhook(entry: Parameters<PaymentsRepository['logWebhook']>[0]) { this.logs.push(entry); }
   async audit(entry: Parameters<PaymentsRepository['audit']>[0]) { this.audits.push(entry); }
@@ -224,9 +233,15 @@ describe('webhook ingestion', () => {
 
   it('marks ambiguity for manual review and lets a reference beat ambiguity', async () => {
     const ambiguous = setup();
-    ambiguous.repo.expected = [expected('e1'), expected('e2')];
+    ambiguous.repo.expected = [expected('e1'), expected('e2', { expiresAt: '2026-01-01T11:59:30Z', provider: null })];
     expect(await ambiguous.run()).toMatchObject({ match: { decision: 'MANUAL_REVIEW' } });
     expect(ambiguous.repo.marked.map((m) => m.status)).toEqual(['MANUAL_REVIEW', 'MANUAL_REVIEW']);
+    expect(ambiguous.repo.matchWrites).toEqual([[{ id: 'tx-1', businessId: b.businessId, storeId: b.storeId }, {
+      status: 'MANUAL_REVIEW', candidates: [
+        { id: 'e1', evidence: expect.objectContaining({ score: 110, decision: 'MANUAL_REVIEW' }) },
+        { id: 'e2', evidence: expect.objectContaining({ score: 70, decision: 'MANUAL_REVIEW', provider: null }) },
+      ],
+    }]]);
     const referenced = setup();
     referenced.repo.expected = [expected('e1'), expected('e2')];
     referenced.fetchTransaction.mockResolvedValueOnce(transaction({ externalReference: 'e2' }));

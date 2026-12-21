@@ -17,6 +17,7 @@
 - Los listados admin de usuarios y cobros devuelven total exacto y páginas de 50 por defecto (máximo 100), con orden secundario por ID. Los filtros de usuarios se aplican en el servidor antes de contar y paginar.
 - Reportes financieros (Control Apps #39891): agregan todo el intervalo por lotes, listan 50 transacciones por página (máximo 100) con total exacto y transmiten el CSV completo del intervalo; se conserva el ámbito del negocio de la sesión.
 - Estadísticas del dashboard (Control Apps #39892): agregan ambos períodos en lotes y consultan las últimas 10 aparte; se limitan al negocio de la sesión owner.
+- Matching de cobros (Control Apps #39893): recorre `WAITING` por ID sin excluir vencidos y persiste la revisión con evidencia por cobro en un lote CAS; requiere `supabase/migrations/202612210001_matching_batch.sql` antes de publicar el código.
 - /api/admin/apps: admin ve todas; owner solo las apps de su negocio (client_apps.business_id).
 - Integraciones (Control Apps #38766, CU-01): el diálogo compartido confirma la desconexión y Sonner informa el resultado. El pie global carga el SVG local de TecnoFusion de forma diferida, sin llamadas nuevas a la API.
 

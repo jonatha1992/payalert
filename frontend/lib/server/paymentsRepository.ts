@@ -1,7 +1,7 @@
 // Server-only module: Supabase implementation of PaymentsRepository.
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { PaymentAuditEntry, PaymentsRepository, StatusTransitionPolicy, WebhookLogEntry } from '@/lib/payments/ingest';
-import type { MatchEvidence } from '@/lib/payments/matching';
+import type { ExpectedPaymentMatch, MatchScope, PaymentAuditEntry, PaymentsRepository, StatusTransitionPolicy, WebhookLogEntry } from '@/lib/payments/ingest';
+import type { MatchingExpectedPayment } from '@/lib/payments/matching';
 import { decryptSecret } from '@/lib/payments/secretBox';
 import type {
   ConnectionStatus,
@@ -59,7 +59,7 @@ export function toConnection(row: ConnectionRow): PaymentConnection {
   };
 }
 
-interface ExpectedRow {
+interface MatchingExpectedRow {
   id: string;
   business_id: string;
   store_id: string | null;
@@ -70,22 +70,15 @@ interface ExpectedRow {
   created_at: string;
   expires_at: string;
   provider: Provider | null;
-  provider_order_id: string | null;
-  checkout_url: string | null;
-  match_candidates: Array<{
-    transaction_id: string;
-    score?: number;
-    decision?: 'SUGGESTED' | 'MANUAL_REVIEW';
-    amount?: number;
-    currency?: string;
-    reference?: string | null;
-    created_at?: string;
-    expires_at?: string;
-    provider?: string | null;
-  }> | null;
 }
 
-export function toExpectedPayment(row: ExpectedRow): ExpectedPayment {
+interface ExpectedRow extends MatchingExpectedRow {
+  provider_order_id: string | null;
+  checkout_url: string | null;
+  match_candidates: ExpectedPayment['match_candidates'] | null;
+}
+
+function toMatchingExpectedPayment(row: MatchingExpectedRow): MatchingExpectedPayment {
   return {
     id: row.id,
     businessId: row.business_id,
@@ -97,6 +90,12 @@ export function toExpectedPayment(row: ExpectedRow): ExpectedPayment {
     createdAt: row.created_at,
     expiresAt: row.expires_at,
     provider: row.provider,
+  };
+}
+
+export function toExpectedPayment(row: ExpectedRow): ExpectedPayment {
+  return {
+    ...toMatchingExpectedPayment(row),
     providerOrderId: row.provider_order_id,
     checkoutUrl: row.checkout_url,
     match_candidates: row.match_candidates ?? [],
@@ -231,33 +230,36 @@ export class SupabasePaymentsRepository implements PaymentsRepository {
     throw new Error('Could not update transaction status after concurrent modifications');
   }
 
-  async listOpenExpectedPayments(businessId: string, storeId?: string | null): Promise<ExpectedPayment[]> {
-    let query = this.db
-      .from('expected_payments')
-      .select('id, business_id, store_id, amount, currency, reference, status, created_at, expires_at, provider, provider_order_id, checkout_url, match_candidates')
-      .eq('business_id', businessId)
-      .eq('status', 'WAITING');
-    if (storeId) query = query.eq('store_id', storeId);
-    const { data, error } = await query.returns<ExpectedRow[]>();
-    if (error) throw error;
-    return (data ?? []).map(toExpectedPayment);
+  async listOpenExpectedPayments(businessId: string, storeId: string | null): Promise<MatchingExpectedPayment[]> {
+    const candidates: MatchingExpectedPayment[] = [];
+    let cursor: string | undefined;
+    // A short page may be the PostgREST row cap, so stop only on an empty page.
+    for (;;) {
+      let query = this.db
+        .from('expected_payments')
+        .select('id, business_id, store_id, amount, currency, reference, status, created_at, expires_at, provider')
+        .eq('business_id', businessId)
+        .eq('status', 'WAITING')
+        .order('id', { ascending: true })
+        .limit(500);
+      if (storeId !== null) query = query.eq('store_id', storeId);
+      if (cursor !== undefined) query = query.gt('id', cursor);
+      const { data, error } = await query.returns<MatchingExpectedRow[]>();
+      if (error) throw error;
+      if (!data?.length) return candidates;
+      for (const row of data) candidates.push(toMatchingExpectedPayment(row));
+      cursor = data[data.length - 1].id;
+    }
   }
 
-  async markExpectedPayment(
-    id: string, status: ExpectedPaymentStatus, transactionId: string, evidence?: MatchEvidence,
-  ): Promise<void> {
-      const { data: tx, error: txError } = await this.db
-        .from('transactions')
-        .select('id, business_id')
-        .eq('id', transactionId)
-        .single<{ id: string; business_id: string }>();
-      if (txError) throw txError;
-
-      const now = new Date().toISOString();
-      const patch = status === 'MATCHED'
-        ? { status, matched_transaction_id: transactionId, matched_at: now, match_score: null, match_candidates: [] }
-        : { status, match_score: evidence?.score ?? null, match_candidates: evidence ? [{
-          transaction_id: transactionId,
+  async persistExpectedPaymentMatch(scope: MatchScope, match: ExpectedPaymentMatch): Promise<void> {
+    if (match.status === 'MANUAL_REVIEW') {
+      if (!match.candidates.length) return;
+      const { error } = await this.db.rpc('review_expected_payment_matches', {
+        p_business_id: scope.businessId,
+        p_store_id: scope.storeId,
+        p_transaction_id: scope.id,
+        p_candidates: match.candidates.map(({ id, evidence }) => ({ id, evidence: {
           score: evidence.score,
           decision: evidence.decision,
           amount: evidence.amount,
@@ -266,26 +268,29 @@ export class SupabasePaymentsRepository implements PaymentsRepository {
           created_at: evidence.createdAt,
           expires_at: evidence.expiresAt,
           provider: evidence.provider,
-        }] : [] };
-
-      const { data, error } = await this.db
-        .from('expected_payments')
-        .update(patch)
-        .eq('id', id)
-        .eq('business_id', tx.business_id)
-        .eq('status', 'WAITING')
-        .select('id');
+        } })),
+      });
       if (error) throw error;
-
-      if (status === 'MATCHED' && data && data.length > 0) {
-        const link = await this.db
-          .from('transactions')
-          .update({ expected_payment_id: id })
-          .eq('id', transactionId)
-          .eq('business_id', tx.business_id);
-        if (link.error) throw link.error;
-      }
+      return;
     }
+
+    let update = this.db.from('expected_payments')
+      .update({ status: 'MATCHED', matched_transaction_id: scope.id, matched_at: new Date().toISOString(),
+        match_score: null, match_candidates: [] })
+      .eq('id', match.id)
+      .eq('business_id', scope.businessId)
+      .eq('status', 'WAITING');
+    if (scope.storeId !== null) update = update.eq('store_id', scope.storeId);
+    const { data, error } = await update.select('id');
+    if (error) throw error;
+    if (!data?.length) return;
+
+    const link = await this.db.from('transactions')
+      .update({ expected_payment_id: match.id })
+      .eq('id', scope.id)
+      .eq('business_id', scope.businessId);
+    if (link.error) throw link.error;
+  }
 
   async logWebhook(entry: WebhookLogEntry): Promise<void> {
     const { error } = await this.db.from('webhook_logs').insert({
