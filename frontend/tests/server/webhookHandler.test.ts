@@ -7,14 +7,14 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/server/hubWebhook', () => ({ applyHubPayment: vi.fn() }));
-vi.mock('@/lib/server/webhookQueue', () => ({ WebhookQueue: vi.fn(() => ({ enqueue: mocks.enqueue })) }));
+vi.mock('@/lib/server/webhookQueue', () => ({ WebhookQueue: vi.fn(function () { return { enqueue: mocks.enqueue }; }) }));
 vi.mock('@/lib/server/webhookWorker', () => ({ processBatch: mocks.processBatch }));
 vi.mock('@/lib/server/session', () => ({ getServiceClient: vi.fn(() => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }) })) }));
-vi.mock('@/lib/server/paymentsRepository', () => ({ SupabasePaymentsRepository: vi.fn(() => ({
+vi.mock('@/lib/server/paymentsRepository', () => ({ SupabasePaymentsRepository: vi.fn(function () { return {
   findConnectionByProviderAccount: mocks.findConnectionByProviderAccount,
   findConnectionByOrder: mocks.findConnectionByOrder,
   findConnectionById: mocks.findConnectionById,
-})) }));
+}; }) }));
 vi.mock('@/lib/payments/connectors', () => ({ getConnector: vi.fn(() => ({
   parseWebhook: (request: { rawBody: string }, connection: { webhookSecret: string } | null) => {
     if (!connection?.webhookSecret) return { kind: 'rejected', reason: 'missing_secret' };

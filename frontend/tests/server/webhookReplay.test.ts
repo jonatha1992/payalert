@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({ profile: vi.fn(), requeueDead: vi.fn(), audit:
 vi.mock('@/lib/server/session', () => ({ getSessionProfile: mocks.profile, scopeErrorResponse: (error: unknown) => { const e = error as { status?: number; message?: string }; return e.status ? Response.json({ error: e.message }, { status: e.status }) : null; }, getServiceClient: () => ({
   from: () => { let status: string | undefined; const query = { select: () => query, eq: (key: string, value: string) => { if (key === 'status') mocks.status = value; return query; }, maybeSingle: () => mocks.status === 'DEAD' ? mocks.query() : Promise.resolve({ data: null, error: null }) }; return query; },
 }) }));
-vi.mock('@/lib/server/webhookQueue', () => ({ WebhookQueue: vi.fn(() => ({ requeueDead: mocks.requeueDead })) }));
+vi.mock('@/lib/server/webhookQueue', () => ({ WebhookQueue: vi.fn(function () { return { requeueDead: mocks.requeueDead }; }) }));
 vi.mock('@/lib/server/audit', () => ({ recordAuditEvent: mocks.audit }));
 import { POST } from '@/app/api/webhooks/replay/route';
 

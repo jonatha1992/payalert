@@ -31,5 +31,11 @@
     "typescript": "~6.0.3",
     "vitest": "^4.1.1"
   },
-  "type": "module"
+  "type": "module",
+  "overrides": {
+    "react-dom": "19.3.0",
+    "simple-plist": {
+      "plist": "^5.0.1"
+    }
+  }
 }

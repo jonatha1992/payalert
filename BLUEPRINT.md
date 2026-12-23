@@ -25,6 +25,8 @@
 
 - SEO: `/robots.txt` y `/sitemap.xml` se sirven como metadata estática sin sesión. El sitemap incluye inicio, login y las páginas legales; usa `NEXT_PUBLIC_APP_URL` o el dominio canónico por defecto.
 
+- Dependencias (Control Apps #41892): Next 16.5.3 fijo y Vitest 5 (los mocks usados con `new` van con `function`, no con flecha). `overrides` en `frontend` (`serialize-javascript`) y `mobile` (`plist`, `react-dom` igual a `react`; subirlo junto con React). Queda la alerta alta de `xlsx`, sin arreglo en npm: solo se usa para escribir el Excel de movimientos.
+
 ## Pendientes
 - `MP_OAUTH_REDIRECT_URI` sigue apuntando a `payalert-kappa.vercel.app`; migrar la URL registrada en Mercado Pago y el webhook antes de apagar Vercel.
 - Apagar Vercel (el cron de `vercel.json` duplica al de `payalert-cron`).
