@@ -1,0 +1,24 @@
+# Entorno de prueba de Tester Hub: valores falsos, sin base real, cobros ni correos.
+name: payalert-test
+services:
+  payalert:
+    build:
+      context: ../frontend
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: https://prueba.invalid
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: prueba
+        NEXT_PUBLIC_APP_URL: http://127.0.0.1:13935
+        NEXT_PUBLIC_VAPID_PUBLIC_KEY: prueba
+        NEXT_PUBLIC_APP_VERSION: ${GIT_SHA:-}
+    environment:
+      NEXT_PUBLIC_SUPABASE_URL: https://prueba.invalid
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: prueba
+      SUPABASE_SERVICE_ROLE_KEY: prueba
+      NEXT_PUBLIC_APP_URL: http://127.0.0.1:13935
+      TZ: UTC
+    ports:
+      - "127.0.0.1:13935:3000"
+    mem_limit: 512m
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"

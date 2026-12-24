@@ -10,6 +10,7 @@ services:
         NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${NEXT_PUBLIC_VAPID_PUBLIC_KEY}
         NEXT_PUBLIC_MP_OAUTH_ENABLED: ${NEXT_PUBLIC_MP_OAUTH_ENABLED:-}
         NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
+        NEXT_PUBLIC_APP_VERSION: ${GIT_SHA:-}
     container_name: payalert-app
     restart: unless-stopped
     env_file: .env.prod
