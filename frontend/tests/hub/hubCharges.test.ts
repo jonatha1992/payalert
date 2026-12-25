@@ -5,15 +5,23 @@ vi.mock('@/lib/server/session', () => ({ getServiceClient: () => ({ from: () => 
 import { transitionCharge, hubChargeTransitions } from '@/lib/server/hubCharges';
 describe('hub charge transitions', () => {
   it('defines the full transition table and blocks forbidden terminal reopens', () => {
-    expect(hubChargeTransitions).toEqual({ creating: ['pending'], pending: ['approved','rejected','expired','needs_refund'], approved: ['refunding'], refunding: ['approved','refunded'], rejected: [], expired: ['needs_refund'], needs_refund: [], refunded: [] });
+    expect(hubChargeTransitions).toEqual({ creating: ['pending'], pending: ['approved','rejected','expired','needs_refund'], approved: ['refunding'], refunding: ['approved','refunded'], rejected: ['approved','needs_refund'], expired: ['needs_refund'], needs_refund: [], refunded: [] });
     expect(hubChargeTransitions.expired).not.toContain('approved');
-    expect(hubChargeTransitions.rejected).not.toContain('approved');
+    expect(hubChargeTransitions.rejected).toEqual(['approved', 'needs_refund']);
+    expect(hubChargeTransitions.needs_refund).toEqual([]);
+    expect(hubChargeTransitions.refunded).toEqual([]);
   });
   beforeEach(() => { vi.clearAllMocks(); mock.query.mockResolvedValue({ data: { id: 'c1', status: 'approved' }, error: null }); });
   it('allows only explicit transitions and filters update by the expected current state', async () => {
     await transitionCharge('c1', 'pending', 'approved', { payment_id: 'mp1' });
     expect(mock.query).toHaveBeenCalledWith(expect.objectContaining({ status: 'approved', payment_id: 'mp1' }), 'c1', 'pending');
+    await transitionCharge('c1', 'rejected', 'approved', { payment_id: 'mp2' });
+    expect(mock.query).toHaveBeenCalledWith(expect.objectContaining({ status: 'approved', payment_id: 'mp2' }), 'c1', 'rejected');
+    await transitionCharge('c1', 'rejected', 'needs_refund', { payment_id: 'mp3' });
+    expect(mock.query).toHaveBeenCalledWith(expect.objectContaining({ status: 'needs_refund', payment_id: 'mp3' }), 'c1', 'rejected');
     await expect(transitionCharge('c1', 'expired', 'approved')).rejects.toThrow('Invalid hub charge transition');
-    await expect(transitionCharge('c1', 'rejected', 'approved')).rejects.toThrow('Invalid hub charge transition');
+    await expect(transitionCharge('c1', 'approved', 'rejected')).rejects.toThrow('Invalid hub charge transition');
+    await expect(transitionCharge('c1', 'needs_refund', 'approved')).rejects.toThrow('Invalid hub charge transition');
+    await expect(transitionCharge('c1', 'refunded', 'approved')).rejects.toThrow('Invalid hub charge transition');
   });
 });

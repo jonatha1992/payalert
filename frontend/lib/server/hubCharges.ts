@@ -6,7 +6,7 @@ export type HubCharge = { id: string; client_app_id: string; booking_id: string;
 type ChargeClaim = Omit<HubCharge, 'id'|'preference_id'|'init_point'|'payment_id'|'status'|'firestore_synced'|'last_error'|'payer_ref'|'booking_status'|'return_url'> & Partial<Pick<HubCharge, 'payer_ref'|'booking_status'|'return_url'>>;
 type ChargeClaimWithFee = ChargeClaim & { fee_amount: number };
 type TransitionStatus = Exclude<HubChargeStatus, 'creating'>;
-const transitions: Record<HubChargeStatus, readonly HubChargeStatus[]> = { creating: ['pending'], pending: ['approved','rejected','expired','needs_refund'], approved: ['refunding'], refunding: ['approved','refunded'], rejected: [], expired: ['needs_refund'], needs_refund: [], refunded: [] };
+const transitions: Record<HubChargeStatus, readonly HubChargeStatus[]> = { creating: ['pending'], pending: ['approved','rejected','expired','needs_refund'], approved: ['refunding'], refunding: ['approved','refunded'], rejected: ['approved','needs_refund'], expired: ['needs_refund'], needs_refund: [], refunded: [] };
 export const hubChargeTransitions: Record<HubChargeStatus, readonly HubChargeStatus[]> = transitions;
 
 export async function findCharge(appId: string, bookingId: string): Promise<HubCharge | null> {

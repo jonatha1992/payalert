@@ -14,7 +14,7 @@ const lastCheck = new Map<string, number>();
 export async function activeCheckCharge(app: ClientApp, charge: HubCharge, deps: {
   fetchImpl?: typeof fetch; now?: () => number;
 } = {}): Promise<boolean> {
-  if (charge.status !== 'pending' && charge.status !== 'expired') return false;
+  if (charge.status !== 'pending' && charge.status !== 'expired' && charge.status !== 'rejected') return false;
   if (!charge.external_reference || !app.connection_id) return false;
   const now = (deps.now ?? Date.now)();
   if (now - (lastCheck.get(charge.id) ?? 0) < MIN_INTERVAL_MS) return false;

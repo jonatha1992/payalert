@@ -72,7 +72,7 @@ Cada operación valida la API key activa y el Origin permitido, y limita el cobr
 
 ## Estado del cobro
 
-Los registros y el estado del cobro se mantienen en Supabase (`hub_charges`). El webhook de Mercado Pago valida importe y moneda contra el registro autoritativo y actualiza el estado; `payment_id` se devuelve en el endpoint de consulta una vez disponible. Los estados posibles incluyen `creating`, `pending`, `approved`, `rejected`, `expired`, `refunding`, `refunded` y `needs_refund`.
+Los registros y el estado del cobro se mantienen en Supabase (`hub_charges`). El webhook de Mercado Pago valida importe y moneda contra el registro autoritativo y actualiza el estado; `payment_id` se devuelve en el endpoint de consulta una vez disponible. Los estados posibles incluyen `creating`, `pending`, `approved`, `rejected`, `expired`, `refunding`, `refunded` y `needs_refund`. El estado `rejected` no es definitivo: si el usuario reintenta en el mismo checkout de Mercado Pago y se aprueba, puede pasar a `approved` (o `needs_refund` si ya venció). Los clientes deben seguir consultando cobros rechazados dentro de su ventana de reconciliación.
 
 ## Alta de la app del gimnasio
 

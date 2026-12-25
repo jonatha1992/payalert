@@ -37,6 +37,11 @@ describe('activeCheckCharge', () => {
     expect(okFetch).toHaveBeenCalledTimes(1);
   });
 
+  it('also runs active check for rejected charges', async () => {
+    expect(await activeCheckCharge(app, charge('c-rej', 'rejected'), { fetchImpl: okFetch as never, now: () => 3e12 })).toBe(true);
+    expect(mock.apply).toHaveBeenCalledWith(expect.objectContaining({ externalId: '111', status: 'CONFIRMED' }), expect.anything());
+  });
+
   it('skips non pending charges and empty results', async () => {
     expect(await activeCheckCharge(app, charge('c3', 'approved'), { fetchImpl: okFetch as never })).toBe(false);
     const empty = vi.fn(async () => new Response(JSON.stringify({ results: [] }), { status: 200 }));
