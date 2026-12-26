@@ -19,6 +19,7 @@
 - Reportes financieros (Control Apps #39891): agregan todo el intervalo por lotes, listan 50 transacciones por página (máximo 100) con total exacto y transmiten el CSV completo del intervalo; se conserva el ámbito del negocio de la sesión.
 - Estadísticas del dashboard (Control Apps #39892): agregan ambos períodos en lotes y consultan las últimas 10 aparte; se limitan al negocio de la sesión owner.
 - Reintentos en checkout MP: `rejected` dejó de ser terminal (`rejected -> approved | needs_refund`), `applyHubPayment` relee hasta 3 veces ante carrera CAS y el chequeo activo cubre `rejected`.
+- El Hub notifica aprobaciones y reembolsos de suscripciones (`sub:`) a Control Apps (`POST /api/billing/webhooks/payalert`), con HMAC-SHA256 y sin revertir el cobro ante errores de entrega; usa `CONTROL_APPS_BILLING_WEBHOOK_URL` y `CONTROL_APPS_WEBHOOK_SECRET`. `app_slug` se limita al slug del cliente del Hub: si el `booking_id` incluye uno explícito, debe coincidir.
 - Matching de cobros (Control Apps #39893): recorre `WAITING` por ID sin excluir vencidos y persiste la revisión con evidencia por cobro en un lote CAS; requiere `supabase/migrations/202612210001_matching_batch.sql` antes de publicar el código.
 - Caducidad del Hub (Control Apps #39894): selecciona hasta 100 IDs vencidos por lote y los vence con un único UPDATE condicional a `pending` y al mismo corte. Cuenta solo los IDs actualizados; la reconciliación de reembolsos no cambia.
 - /api/admin/apps: admin ve todas; owner solo las apps de su negocio (client_apps.business_id).

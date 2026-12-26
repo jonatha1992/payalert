@@ -1,6 +1,7 @@
 import type { ClientApp } from '@/lib/server/clientApps';
 import { decryptSecret } from '@/lib/payments/secretBox';
 import { transitionCharge, type HubCharge } from '@/lib/server/hubCharges';
+import { notifyControlAppsBilling } from '@/lib/server/controlAppsBillingWebhook';
 
 type RefundDb = { from: (table: string) => any };
 type RefundCharge = HubCharge & { client_apps: ClientApp };
@@ -35,6 +36,7 @@ export async function completeRefund(row: RefundCharge, db: RefundDb): Promise<R
 
   const completed = await transitionCharge(row.id, 'refunding', 'refunded', { last_error: null });
   if (!completed) throw new Error('refund_charge_transition_lost');
+  await notifyControlAppsBilling('payment.refunded', row);
   return result;
 }
 

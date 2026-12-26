@@ -3,6 +3,7 @@ import { getServiceClient } from '@/lib/server/session';
 import type { NormalizedTransaction } from '@/lib/payments/types';
 import type { ClientApp } from '@/lib/server/clientApps';
 import { transitionCharge, hubChargeTransitions, type HubCharge } from '@/lib/server/hubCharges';
+import { notifyControlAppsBilling } from '@/lib/server/controlAppsBillingWebhook';
 
 type HubPayment = Pick<NormalizedTransaction, 'externalReference' | 'externalId' | 'amount' | 'currency' | 'status'> & { occurredAt?: string };
 type ChargeRow = HubCharge & { client_apps: ClientApp };
@@ -33,7 +34,12 @@ export async function applyHubPayment(payment: HubPayment, db: Db): Promise<void
     const nextStatus: HubCharge['status'] = approved ? (expired ? 'needs_refund' : 'approved') : 'rejected';
     if (!hubChargeTransitions[charge.status].includes(nextStatus)) return;
     const changed = await transitionCharge(charge.id, charge.status, nextStatus, { payment_id: payment.externalId, last_error: null });
-    if (changed) return;
+    if (changed) {
+      if (nextStatus === 'approved') {
+        await notifyControlAppsBilling('payment.approved', { ...charge, payment_id: payment.externalId });
+      }
+      return;
+    }
   }
   throw new Error(`Concurrent hub charge transition conflict for ${payment.externalReference}`);
 }
