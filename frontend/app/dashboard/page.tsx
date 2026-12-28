@@ -23,6 +23,7 @@ import { useDashboardStats } from '@/hooks/useDashboardStats';
 import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 import audioManager from '@/lib/audioManager';
+import { isToastEnabled } from '@/lib/notificationPreferences';
 
 // Formatear moneda
 const formatCurrency = (amount: number) => {
@@ -85,9 +86,13 @@ function EmployeeTerminal({ profile }: { profile: Profile }) {
     const [payments, setPayments] = useState<Payment[]>([]);
     const [listening, setListening] = useState(false);
     const assignedStoreId = profile.assigned_store_id;
-    const [audioEnabled, setAudioEnabled] = useState(() => typeof window === 'undefined' || localStorage.getItem('payalert_audio_enabled') !== 'false');
+    const [audioEnabled, setAudioEnabled] = useState(true);
     const [showNotification, setShowNotification] = useState(false);
     const [lastPayment, setLastPayment] = useState<Payment | null>(null);
+
+    useEffect(() => {
+        setAudioEnabled(audioManager.isAudioEnabled());
+    }, []);
 
     // Guardar preferencia de audio
     const toggleAudio = () => {
@@ -114,15 +119,17 @@ function EmployeeTerminal({ profile }: { profile: Profile }) {
                     if (newPayment.store_id === assignedStoreId) {
                         setPayments(prev => [newPayment, ...prev].slice(0, 10));
                         setLastPayment(newPayment);
-                        setShowNotification(true);
+
+                        if (isToastEnabled()) {
+                            setShowNotification(true);
+                            // Ocultar notificación después de 3 segundos
+                            setTimeout(() => setShowNotification(false), 3000);
+                        }
                         
                         // Reproducir sonido
                         if (audioEnabled) {
-                            audioManager.playPaymentNotification();
+                            void audioManager.playPaymentNotification();
                         }
-                        
-                        // Ocultar notificación después de 3 segundos
-                        setTimeout(() => setShowNotification(false), 3000);
                     }
                 }
             )

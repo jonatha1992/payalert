@@ -1,5 +1,7 @@
 // Audio Manager para notificaciones de pago
-// Soporta archivos de audio y Web Audio API como fallback
+// Genera tonos de notificación directamente con Web Audio API
+
+export const AUDIO_ENABLED_STORAGE_KEY = 'payalert_audio_enabled';
 
 interface AudioOptions {
   volume?: number;
@@ -8,60 +10,56 @@ interface AudioOptions {
 
 class AudioManager {
   private audioContext: AudioContext | null = null;
-  private audioElement: HTMLAudioElement | null = null;
   private isEnabled = true;
   private useWebAudio = false;
 
   constructor() {
-    // Verificar soporte de Web Audio API
-    if (typeof window !== 'undefined') {
-      try {
-        const AudioContextClass = window.AudioContext || 
-          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        this.audioContext = new AudioContextClass();
-        this.useWebAudio = true;
-      } catch {
-        console.warn('Web Audio API no soportada');
-        this.useWebAudio = false;
-      }
-
-      // Intentar cargar archivo de audio
-      this.loadAudioFile();
-    }
+    this.initAudioContext();
   }
 
-  private loadAudioFile() {
-    if (typeof window === 'undefined') return;
+  private initAudioContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
+    if (this.audioContext) return this.audioContext;
 
     try {
-      this.audioElement = new Audio('/sounds/notification.mp3');
-      this.audioElement.load();
-      
-      // Si el archivo existe, usarlo en lugar de Web Audio
-      this.audioElement.addEventListener('canplaythrough', () => {
+      const AudioContextClass =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioContextClass) {
         this.useWebAudio = false;
-        console.log('[AudioManager] Archivo de audio cargado correctamente');
-      });
-
-      this.audioElement.addEventListener('error', () => {
-        console.log('[AudioManager] Usando Web Audio API como fallback');
-        this.useWebAudio = true;
-      });
-    } catch {
+        return null;
+      }
+      this.audioContext = new AudioContextClass();
       this.useWebAudio = true;
+      return this.audioContext;
+    } catch (error) {
+      console.warn('Web Audio API no soportada:', error);
+      this.useWebAudio = false;
+      return null;
     }
   }
 
   // Habilitar/deshabilitar sonidos
   setEnabled(enabled: boolean) {
     this.isEnabled = enabled;
-    localStorage.setItem('payalert_audio_enabled', enabled.toString());
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(AUDIO_ENABLED_STORAGE_KEY, enabled.toString());
+    } catch (error) {
+      console.warn('[AudioManager] No se pudo guardar preferencia de audio:', error);
+    }
   }
 
   // Verificar si los sonidos están habilitados
   isAudioEnabled(): boolean {
-    const stored = localStorage.getItem('payalert_audio_enabled');
-    return stored ? stored === 'true' : this.isEnabled;
+    if (typeof window === 'undefined') return this.isEnabled;
+    try {
+      const stored = window.localStorage.getItem(AUDIO_ENABLED_STORAGE_KEY);
+      return stored !== null ? stored === 'true' : this.isEnabled;
+    } catch (error) {
+      console.warn('[AudioManager] No se pudo leer preferencia de audio:', error);
+      return this.isEnabled;
+    }
   }
 
   // Reproducir sonido de notificación de pago (estilo caja registradora)
@@ -69,17 +67,11 @@ class AudioManager {
     if (!this.isAudioEnabled()) return;
 
     const { volume = 0.7 } = options;
+    const context = this.initAudioContext();
+    if (!this.useWebAudio || !context) return;
 
     try {
-      if (!this.useWebAudio && this.audioElement) {
-        // Usar archivo de audio
-        this.audioElement.volume = volume;
-        this.audioElement.currentTime = 0;
-        await this.audioElement.play();
-      } else if (this.useWebAudio && this.audioContext) {
-        // Usar Web Audio API para generar sonido
-        await this.playGeneratedSound(volume);
-      }
+      await this.playGeneratedSound(volume);
     } catch (error) {
       console.warn('[AudioManager] Error reproduciendo sonido:', error);
     }
@@ -166,21 +158,16 @@ class AudioManager {
     if (typeof window === 'undefined') return false;
 
     try {
-      // Intentar reproducir un sonido silencioso para obtener permiso
-      if (this.audioContext && this.audioContext.state === 'suspended') {
-        await this.audioContext.resume();
-      }
+      const context = this.initAudioContext();
+      if (!context) return false;
 
-      // En iOS, necesitamos una interacción del usuario
-      if (this.audioElement) {
-        this.audioElement.volume = 0;
-        await this.audioElement.play();
-        this.audioElement.pause();
-        this.audioElement.volume = 0.7;
+      if (context.state === 'suspended') {
+        await context.resume();
       }
 
       return true;
-    } catch {
+    } catch (error) {
+      console.warn('[AudioManager] Error solicitando permiso de audio:', error);
       return false;
     }
   }

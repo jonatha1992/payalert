@@ -1,25 +1,27 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { X, Store, Bell } from 'lucide-react';
 import { pageApi, jsonRequest } from '@/lib/ui/pageApi';
 import { useAuth } from '@/components/AuthProvider';
 import { Spinner } from '@/components/ui/Spinner';
 import { toast } from 'sonner';
 import PushNotificationSettings from '@/components/PushNotificationSettings';
+import audioManager from '@/lib/audioManager';
+import { isToastEnabled, setToastEnabled } from '@/lib/notificationPreferences';
 
 export default function DashboardSettingsPage() {
     const { profile } = useAuth();
     const [isEditBusinessOpen, setIsEditBusinessOpen] = useState(false);
     const [businessName, setBusinessName] = useState('');
     const [loading, setLoading] = useState(false);
-    
-    // Notification Settings
-    const [notifications, setNotifications] = useState({
-        sound: true,
-        toast: true,
-        email: false
-    });
+    const [soundEnabled, setSoundEnabled] = useState(true);
+    const [toastEnabled, setToastEnabledState] = useState(true);
+
+    useEffect(() => {
+        setSoundEnabled(audioManager.isAudioEnabled());
+        setToastEnabledState(isToastEnabled());
+    }, []);
 
     const handleOpenEditBusiness = async () => {
         if (!profile?.business_id) return;
@@ -46,12 +48,18 @@ export default function DashboardSettingsPage() {
         }
     };
 
-    const toggleNotification = (key: keyof typeof notifications) => {
-        setNotifications(prev => {
-            const newState = { ...prev, [key]: !prev[key] };
-            toast.info(`Notificación ${key} ${newState[key] ? 'activada' : 'desactivada'}`);
-            return newState;
-        });
+    const toggleToast = () => {
+        const next = !toastEnabled;
+        setToastEnabledState(next);
+        setToastEnabled(next);
+        toast.info(`Alertas visuales ${next ? 'activadas' : 'desactivadas'}`);
+    };
+
+    const toggleSound = () => {
+        const next = !soundEnabled;
+        setSoundEnabled(next);
+        audioManager.setEnabled(next);
+        toast.info(`Sonido de notificación ${next ? 'activado' : 'desactivado'}`);
     };
 
     return (
@@ -67,7 +75,8 @@ export default function DashboardSettingsPage() {
                         <h2 className="text-lg font-medium text-gray-900 dark:text-white">Perfil de Negocio</h2>
                     </div>
                     <p className="text-gray-500 dark:text-gray-400 text-sm mb-4">Actualiza el nombre y la información visible de tu negocio.</p>
-                    <button 
+                    <button
+                        type="button"
                         onClick={handleOpenEditBusiness}
                         className="text-blue-600 hover:text-blue-700 font-medium text-sm flex items-center hover:underline"
                     >
@@ -85,23 +94,37 @@ export default function DashboardSettingsPage() {
                     
                     <PushNotificationSettings />
                     
-                    <div className="mt-6 space-y-4 max-w-md">
-                        <div className="flex items-center justify-between">
-                            <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Alertas Visuales (Toast)</label>
-                            <button 
-                                onClick={() => toggleNotification('toast')}
-                                className={`w-12 h-6 rounded-full transition-colors relative ${notifications.toast ? 'bg-blue-600' : 'bg-gray-200 dark:bg-gray-700'}`}
+                    <div className="mt-6 space-y-2 max-w-md">
+                        <div className="flex items-center justify-between gap-4 min-h-11">
+                            <label htmlFor="toast-notifications-switch" className="text-sm font-medium text-gray-700 dark:text-gray-300 cursor-pointer">Alertas Visuales (Toast)</label>
+                            <button
+                                id="toast-notifications-switch"
+                                type="button"
+                                role="switch"
+                                aria-checked={toastEnabled}
+                                aria-label="Alertas Visuales (Toast)"
+                                onClick={toggleToast}
+                                className="inline-flex items-center justify-center min-w-12 min-h-11 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                             >
-                                <span className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white transition-transform ${notifications.toast ? 'translate-x-6' : ''}`} />
+                                <span aria-hidden="true" className={`w-12 h-6 rounded-full transition-colors relative ${toastEnabled ? 'bg-blue-600' : 'bg-gray-200 dark:bg-gray-700'}`}>
+                                    <span className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white transition-transform ${toastEnabled ? 'translate-x-6' : ''}`} />
+                                </span>
                             </button>
                         </div>
-                        <div className="flex items-center justify-between">
-                            <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Sonido de Notificación</label>
-                             <button 
-                                onClick={() => toggleNotification('sound')}
-                                className={`w-12 h-6 rounded-full transition-colors relative ${notifications.sound ? 'bg-blue-600' : 'bg-gray-200 dark:bg-gray-700'}`}
+                        <div className="flex items-center justify-between gap-4 min-h-11">
+                            <label htmlFor="sound-notifications-switch" className="text-sm font-medium text-gray-700 dark:text-gray-300 cursor-pointer">Sonido de Notificación</label>
+                            <button
+                                id="sound-notifications-switch"
+                                type="button"
+                                role="switch"
+                                aria-checked={soundEnabled}
+                                aria-label="Sonido de Notificación"
+                                onClick={toggleSound}
+                                className="inline-flex items-center justify-center min-w-12 min-h-11 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                             >
-                                <span className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white transition-transform ${notifications.sound ? 'translate-x-6' : ''}`} />
+                                <span aria-hidden="true" className={`w-12 h-6 rounded-full transition-colors relative ${soundEnabled ? 'bg-blue-600' : 'bg-gray-200 dark:bg-gray-700'}`}>
+                                    <span className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white transition-transform ${soundEnabled ? 'translate-x-6' : ''}`} />
+                                </span>
                             </button>
                         </div>
                     </div>
@@ -112,7 +135,9 @@ export default function DashboardSettingsPage() {
             {isEditBusinessOpen && (
                 <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
                     <div className="bg-white dark:bg-gray-800 rounded-2xl w-full max-w-md p-6 relative shadow-xl">
-                        <button 
+                        <button
+                            type="button"
+                            aria-label="Cerrar modal"
                             onClick={() => setIsEditBusinessOpen(false)}
                             className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
                         >

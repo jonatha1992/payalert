@@ -1,9 +1,11 @@
 ﻿'use client';
 
-import { useEffect, useState, useRef, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import { supabase } from '@/lib/supabaseClient';
 import { pageApi } from '@/lib/ui/pageApi';
+import audioManager from '@/lib/audioManager';
+import { isToastEnabled } from '@/lib/notificationPreferences';
 import { Bell, DollarSign, Clock, Store } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -100,16 +102,9 @@ function Terminal({ role, storeId }: { role: 'owner' | 'admin' | 'employee'; sto
     const [pollError, setPollError] = useState('');
     const [refresh, setRefresh] = useState(0);
     const [busy, setBusy] = useState(false);
-    const audioRef = useRef<HTMLAudioElement | null>(null);
-
-    useEffect(() => {
-        const audio = new Audio('/sounds/notification.mp3');
-        audioRef.current = audio;
-        return () => { audio.pause(); audioRef.current = null; };
-    }, []);
 
     const playSound = () => {
-        void audioRef.current?.play().catch(() => { /* Browser may require user interaction before audio. */ });
+        void audioManager.playPaymentNotification();
     };
 
     useEffect(() => {
@@ -217,7 +212,9 @@ function Terminal({ role, storeId }: { role: 'owner' | 'admin' | 'employee'; sto
             setRefresh(previous => previous + 1);
             if (confirmed && (payload.eventType === 'INSERT' || payload.old.provider_status !== 'CONFIRMED')) {
                 playSound();
-                toast.success(`Pago recibido: ${money(newItem.amount)}`);
+                if (isToastEnabled()) {
+                    toast.success(`Pago recibido: ${money(newItem.amount)}`);
+                }
             }
         }).subscribe();
         return () => { void supabase.removeChannel(channel); };
