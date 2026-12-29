@@ -20,7 +20,8 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useDashboardStats } from '@/hooks/useDashboardStats';
-import { useState, useEffect } from 'react';
+import { useStorePaymentPolling } from '@/hooks/useStorePaymentPolling';
+import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 import audioManager from '@/lib/audioManager';
 import { isToastEnabled } from '@/lib/notificationPreferences';
@@ -83,12 +84,36 @@ interface Payment {
 }
 
 function EmployeeTerminal({ profile }: { profile: Profile }) {
+    const { webSso } = useAuth();
     const [payments, setPayments] = useState<Payment[]>([]);
     const [listening, setListening] = useState(false);
     const assignedStoreId = profile.assigned_store_id;
     const [audioEnabled, setAudioEnabled] = useState(true);
     const [showNotification, setShowNotification] = useState(false);
     const [lastPayment, setLastPayment] = useState<Payment | null>(null);
+    const notificationTimer = useRef<number | undefined>(undefined);
+
+    useStorePaymentPolling(webSso && assignedStoreId ? { businessId: profile.business_id, storeId: assignedStoreId } : null, (rows, previous) => {
+        setListening(true);
+        if (!previous || !assignedStoreId) return;
+        const confirmedIds = new Set(previous.filter(row => row.status === 'completed').map(row => row.id));
+        const newPayments = rows.filter(row => row.status === 'completed' && !confirmedIds.has(row.id))
+            .map(row => ({ ...row, store_id: assignedStoreId, provider: row.provider === 'mercado_pago' ? 'mercadopago' : row.provider }));
+        const latest = newPayments[0];
+        if (!latest) return;
+
+        const newIds = new Set(newPayments.map(payment => payment.id));
+        setPayments(prior => [...newPayments, ...prior.filter(payment => !newIds.has(payment.id))].slice(0, 10));
+        setLastPayment(latest);
+        if (isToastEnabled()) {
+            setShowNotification(true);
+            window.clearTimeout(notificationTimer.current);
+            notificationTimer.current = window.setTimeout(() => setShowNotification(false), 3000);
+        }
+        if (audioEnabled) void audioManager.playPaymentNotification();
+    });
+
+    useEffect(() => () => window.clearTimeout(notificationTimer.current), [webSso, assignedStoreId]);
 
     useEffect(() => {
         setAudioEnabled(audioManager.isAudioEnabled());
@@ -107,7 +132,7 @@ function EmployeeTerminal({ profile }: { profile: Profile }) {
     };
 
     useEffect(() => {
-        if (!assignedStoreId) return;
+        if (webSso || !assignedStoreId) return;
 
         const channel = supabase
             .channel('payments-channel')
@@ -140,7 +165,7 @@ function EmployeeTerminal({ profile }: { profile: Profile }) {
         return () => {
             supabase.removeChannel(channel);
         };
-    }, [assignedStoreId, audioEnabled]);
+    }, [assignedStoreId, audioEnabled, webSso]);
 
     return (
         <div className="space-y-8 min-w-0 animate-in fade-in duration-500">

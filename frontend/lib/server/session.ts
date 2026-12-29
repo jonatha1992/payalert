@@ -5,6 +5,19 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { ScopeError, type SessionProfile } from '@/lib/server/scope';
 import { requireKnownRole } from '@/lib/server/rbac';
 import { getServiceClient as getProfileServiceClient } from '@/lib/server/bootstrapOwner';
+import { getWebSsoProfile } from './webSso';
+import { webSsoEnabled } from './webSsoHttp';
+
+// Bearer contract documented by mobile/src/api, mobile/src/push and mobile/src/notifications.
+const MOBILE_BEARER_ROUTES = new Set([
+  'GET /api/reports/movements',
+  'GET /api/expected-payments',
+  'GET /api/integrations',
+  'GET /api/notification-preferences',
+  'POST /api/push/devices',
+  'DELETE /api/push/devices',
+  'POST /api/mobile/payment-hints',
+]);
 
 /** Service-role client. Bypasses RLS: every query MUST filter by a server-resolved business. */
 export function getServiceClient(): SupabaseClient {
@@ -29,8 +42,16 @@ async function loadSessionProfile(userId: string): Promise<SessionProfile | null
   };
 }
 
-/** Reads and verifies a Supabase session from bearer auth or request cookies. */
+/** Resolve the active auth mode without treating a rejected SSO cookie as a mobile request. */
 export async function getSessionProfile(request: NextRequest): Promise<SessionProfile | null> {
+  const ssoEnabled = webSsoEnabled();
+  if (ssoEnabled) {
+    const profile = await getWebSsoProfile(request);
+    if (profile) return profile;
+    if (request.cookies.has('__Host-payalert_sso') || request.cookies.has('payalert_sso_dev')) return null;
+    if (!MOBILE_BEARER_ROUTES.has(`${request.method} ${request.nextUrl.pathname}`)) return null;
+  }
+
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !anonKey) return null;
@@ -44,6 +65,8 @@ export async function getSessionProfile(request: NextRequest): Promise<SessionPr
     if (error || !user) return null;
     return loadSessionProfile(user.id);
   }
+
+  if (ssoEnabled) return null;
 
   const supabase = createServerClient(url, anonKey, {
     cookies: {

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '@/components/AuthProvider';
+import { useStorePaymentPolling } from '@/hooks/useStorePaymentPolling';
 import { supabase } from '@/lib/supabaseClient';
 import { pageApi } from '@/lib/ui/pageApi';
 import audioManager from '@/lib/audioManager';
@@ -89,6 +90,7 @@ export default function TerminalPage() {
 }
 
 function Terminal({ role, storeId }: { role: 'owner' | 'admin' | 'employee'; storeId?: string }) {
+    const { webSso, profile } = useAuth();
     const [feed, setFeed] = useState<FeedItem[]>([]);
     const [storeName, setStoreName] = useState(storeId ? 'Cargando tienda...' : role === 'employee' ? 'Sin tienda asignada' : 'Terminal');
     const [connections, setConnections] = useState<ConnectionView[]>([]);
@@ -106,6 +108,21 @@ function Terminal({ role, storeId }: { role: 'owner' | 'admin' | 'employee'; sto
     const playSound = () => {
         void audioManager.playPaymentNotification();
     };
+
+    useStorePaymentPolling(webSso && storeId && profile ? { businessId: profile.business_id, storeId } : null, (rows, previous) => {
+        const previousStatus = new Map(previous?.map(row => [row.id, row.status]));
+        const changed = rows.filter(row => row.status !== previousStatus.get(row.id));
+        if (!changed.length && previous?.length === rows.length) return;
+
+        setFeed(rows.map(row => ({ ...row, reference: null, confirmed: row.status === 'completed' })));
+        if (!previous) return;
+
+        setRefresh(value => value + 1);
+        const latestPayment = changed.find(row => row.status === 'completed');
+        if (!latestPayment) return;
+        playSound();
+        if (isToastEnabled()) toast.success(`Pago recibido: ${money(latestPayment.amount)}`);
+    });
 
     useEffect(() => {
         let disposed = false;
@@ -190,7 +207,7 @@ function Terminal({ role, storeId }: { role: 'owner' | 'admin' | 'employee'; sto
     }, [activeId, activeStatus, busy]);
 
     useEffect(() => {
-        if (!storeId) return;
+        if (webSso || !storeId) return;
         const channel = supabase.channel('store-events').on('postgres_changes', {
             event: '*', schema: 'public', table: 'transactions', filter: `store_id=eq.${storeId}`,
         }, payload => {
@@ -218,7 +235,7 @@ function Terminal({ role, storeId }: { role: 'owner' | 'admin' | 'employee'; sto
             }
         }).subscribe();
         return () => { void supabase.removeChannel(channel); };
-    }, [storeId]);
+    }, [storeId, webSso]);
 
     const receiveCharge = (charge: ExpectedPaymentView) => {
         setActiveCharge(charge);

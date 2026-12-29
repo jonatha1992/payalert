@@ -1,11 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { connection } from "next/server";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
 import AppVersion from "@/components/AppVersion";
 import MadeBy from "@/components/MadeBy";
 import { Toaster } from "sonner";
 import { QueryProvider } from "@/components/QueryProvider";
+import { webSsoEnabled } from "@/lib/server/webSsoHttp";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -36,16 +38,18 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // El flag llega al contenedor en ejecución, no durante el build.
+  await connection();
   return (
     <html lang="en">
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-screen flex flex-col`}>
         <QueryProvider>
-          <AuthProvider>
+          <AuthProvider webSso={webSsoEnabled()}>
             <main className="flex-1">{children}</main>
             <footer className="flex w-full flex-wrap items-center justify-center gap-x-4 px-3 py-2">
               <AppVersion />

@@ -1,9 +1,9 @@
 'use client';
 
 import { createContext, useContext, useEffect, useState } from 'react';
-import { User, Session } from '@supabase/supabase-js';
-import { supabase } from '@/lib/supabaseClient';
+import type { User, Session } from '@supabase/supabase-js';
 import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 
 interface Profile {
     id: string;
@@ -15,7 +15,13 @@ interface Profile {
     assigned_store_id?: string;
 }
 
+type SessionProfile = Omit<Profile, 'business_id' | 'assigned_store_id' | 'email'> & {
+    business_id: string | null;
+    assigned_store_id: string | null;
+};
+
 interface AuthContextType {
+    webSso: boolean;
     user: User | null;
     session: Session | null;
     profile: Profile | null;
@@ -24,6 +30,7 @@ interface AuthContextType {
 }
 
 const AuthContext = createContext<AuthContextType>({
+    webSso: false,
     user: null,
     session: null,
     profile: null,
@@ -31,7 +38,7 @@ const AuthContext = createContext<AuthContextType>({
     signOut: async () => { },
 });
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
+export function AuthProvider({ children, webSso }: { children: React.ReactNode; webSso: boolean }) {
     const [user, setUser] = useState<User | null>(null);
     const [session, setSession] = useState<Session | null>(null);
     const [profile, setProfile] = useState<Profile | null>(null);
@@ -39,12 +46,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const router = useRouter();
 
     useEffect(() => {
+        if (webSso) {
+            const controller = new AbortController();
+            const loadProfile = async () => {
+                try {
+                    const response = await fetch('/api/session', { cache: 'no-store', signal: controller.signal });
+                    if (response.status === 401 || response.status === 403) return;
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                    const { profile: current }: { profile: SessionProfile } = await response.json();
+                    if (!controller.signal.aborted) {
+                        setProfile({
+                            ...current,
+                            // El dashboard legado espera un string; admin puede no tener negocio.
+                            business_id: current.business_id ?? '',
+                            assigned_store_id: current.assigned_store_id ?? undefined,
+                        });
+                    }
+                } catch (error) {
+                    if (!controller.signal.aborted) console.error('[Auth] No se pudo cargar el perfil SSO:', error);
+                } finally {
+                    if (!controller.signal.aborted) setLoading(false);
+                }
+            };
+            void loadProfile();
+            return () => controller.abort();
+        }
+
+        let active = true;
+        let unsubscribe: (() => void) | undefined;
+        const legacyClient = import('@/lib/supabaseClient').then(({ supabase }) => supabase);
         let inFlightFor: string | null = null;
         const fetchProfile = async (userId: string, email?: string) => {
             // getSession() e INITIAL_SESSION disparan esto a la vez; una sola consulta por usuario.
             if (inFlightFor === userId) return;
             inFlightFor = userId;
             console.log('[Auth] Fetching profile for:', userId);
+            const supabase = await legacyClient;
             try {
                 const { data, error } = await supabase
                     .from('users')
@@ -75,7 +112,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         };
 
         const initializeAuth = async () => {
+            const supabase = await legacyClient;
+            if (!active) return;
             const { data: { session: initialSession } } = await supabase.auth.getSession();
+            if (!active) return;
             setSession(initialSession);
             setUser(initialSession?.user ?? null);
             
@@ -86,10 +126,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             }
         };
 
-        initializeAuth();
-
-        const { data: { subscription } } = supabase.auth.onAuthStateChange(
-            async (event, session) => {
+        void legacyClient.then(supabase => {
+            if (!active) return;
+            const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
                 setSession(session);
                 setUser(session?.user ?? null);
                 
@@ -100,20 +139,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                     setProfile(null);
                     setLoading(false);
                 }
-            }
-        );
+            });
+            unsubscribe = () => subscription.unsubscribe();
+            return initializeAuth();
+        }).catch(error => {
+            if (!active) return;
+            console.error('[Auth] No se pudo cargar Supabase:', error);
+            setLoading(false);
+        });
 
-        return () => subscription.unsubscribe();
-    }, [router]);
+        return () => {
+            active = false;
+            unsubscribe?.();
+        };
+    }, [router, webSso]);
 
     const signOut = async () => {
+        if (webSso) {
+            try {
+                const response = await fetch('/api/auth/sso/logout', { method: 'POST', cache: 'no-store', redirect: 'error' });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                window.location.replace('/');
+            } catch (error) {
+                console.error('[Auth] No se pudo cerrar la sesión SSO:', error);
+                toast.error('No pudimos cerrar la sesión. Volvé a intentar.');
+            }
+            return;
+        }
         setProfile(null);
+        const { supabase } = await import('@/lib/supabaseClient');
         await supabase.auth.signOut();
         router.push('/');
     };
 
     return (
-        <AuthContext.Provider value={{ user, session, profile, loading, signOut }}>
+        <AuthContext.Provider value={{ webSso, user, session, profile, loading, signOut }}>
             {children}
         </AuthContext.Provider>
     );

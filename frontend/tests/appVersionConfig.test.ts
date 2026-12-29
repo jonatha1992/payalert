@@ -7,7 +7,19 @@ describe('Next build version configuration', () => {
     vi.unstubAllEnvs();
   });
 
+  it('excluye la sesión y las pantallas privadas del caché offline', async () => {
+    const { isSessionRequest } = await import('../next.config');
+    for (const path of ['/api/session', '/api/reports/movements?storeId=1', '/login', '/admin/users', '/dashboard?_rsc=abc']) {
+      expect(isSessionRequest({ url: new URL(path, 'https://payalert.example.test'), sameOrigin: true })).toBe(true);
+    }
+    for (const path of ['/', '/privacidad', '/administrator', '/icons/test.svg']) {
+      expect(isSessionRequest({ url: new URL(path, 'https://payalert.example.test'), sameOrigin: true })).toBe(false);
+    }
+    expect(isSessionRequest({ url: new URL('https://example.test/api/session'), sameOrigin: false })).toBe(false);
+  });
+
   it('prefers explicit version, then Vercel SHA, then git SHA; formats build time for Argentina', async () => {
+    vi.resetModules();
     vi.stubEnv('NEXT_PUBLIC_APP_VERSION', 'manual');
     vi.stubEnv('VERCEL_GIT_COMMIT_SHA', 'abcdef0123456789');
     let config = await import('../next.config').then((module) => module.default);

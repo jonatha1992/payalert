@@ -1,9 +1,29 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr'
-import { NextResponse, type NextRequest } from 'next/server'
+import { NextResponse, type NextRequest } from 'next/server'
+import { getWebSsoProfile } from './lib/server/webSso'
+import { webSsoEnabled } from './lib/server/webSsoHttp'
 
 export async function proxy(request: NextRequest) {
     const pathname = request.nextUrl.pathname
-    if (pathname === '/privacidad' || pathname === '/terminos' || pathname === '/version.json' || pathname === '/auth/callback' || pathname.startsWith('/auth/callback/') || pathname === '/forgot-password' || pathname === '/reset-password') {
+    const legacyCallback = pathname === '/auth/callback' || pathname.startsWith('/auth/callback/')
+
+    if (webSsoEnabled()) {
+        if (legacyCallback || pathname === '/forgot-password' || pathname === '/reset-password') {
+            return NextResponse.redirect(new URL('/login', request.url), 303)
+        }
+
+        const isLogin = pathname === '/login'
+        const isProtected = pathname === '/dashboard' || pathname.startsWith('/dashboard/') ||
+            pathname === '/admin' || pathname.startsWith('/admin/')
+        if (!isLogin && !isProtected) return NextResponse.next()
+
+        const profile = await getWebSsoProfile(request)
+        if (isProtected && !profile) return NextResponse.redirect(new URL('/login', request.url))
+        if (isLogin && profile) return NextResponse.redirect(new URL('/dashboard', request.url))
+        return NextResponse.next()
+    }
+
+    if (pathname === '/privacidad' || pathname === '/terminos' || pathname === '/version.json' || legacyCallback || pathname === '/forgot-password' || pathname === '/reset-password') {
         return NextResponse.next()
     }
 

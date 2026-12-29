@@ -21,11 +21,16 @@ const buildTime = new Intl.DateTimeFormat("en-GB", {
 
 const defaultRuntimeCaching = require("next-pwa/cache");
 
+export function isSessionRequest({ url, sameOrigin }: { url: URL; sameOrigin: boolean }) {
+  return sameOrigin && /^\/(?:api|login|admin|dashboard)(?:\/|$)/.test(url.pathname);
+}
+
 const withPWA = require("next-pwa")({
   dest: "public",
   disable: process.env.NODE_ENV === "development",
   runtimeCaching: [
     { urlPattern: /\/version\.json$/, handler: "NetworkOnly" },
+    { urlPattern: isSessionRequest, handler: "NetworkOnly" },
     ...defaultRuntimeCaching,
   ],
 });

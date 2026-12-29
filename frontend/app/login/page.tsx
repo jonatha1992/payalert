@@ -13,8 +13,8 @@ import Script from 'next/script';
 import { useSearchParams } from 'next/navigation';
 
 
-import { supabase } from '@/lib/supabaseClient';
-import { pageApi } from '@/lib/ui/pageApi';
+import { useAuth } from '@/components/AuthProvider';
+import { jsonRequest, pageApi } from '@/lib/ui/pageApi';
 import Image from 'next/image';
 
 
@@ -79,6 +79,8 @@ function LoginForm() {
 
 
     const searchParams = useSearchParams();
+    const { webSso } = useAuth();
+    const showGoogleIdentity = !webSso && useGoogleIdentity;
 
 
     const loginForm = useFormValidation(validationSchemas.login, { email: '', password: '' });
@@ -147,22 +149,26 @@ function LoginForm() {
         try {
 
 
-            const { error } = await supabase.auth.signInWithPassword({
-
-
+            const credentials = {
                 email: normalized.email,
-
-
                 password: normalized.password,
-
-
-            });
-
-
-
-
-
-            if (error) throw error;
+            };
+            if (webSso) {
+                const response = await fetch('/api/auth/sso/login', {
+                    ...jsonRequest('POST', credentials),
+                    cache: 'no-store',
+                    redirect: 'error',
+                });
+                if (!response.ok) {
+                    const body = await response.json().catch(() => null);
+                    setError(typeof body?.mensaje === 'string' ? body.mensaje : 'No pudimos iniciar sesión. Volvé a intentar.');
+                    return;
+                }
+            } else {
+                const { supabase } = await import('@/lib/supabaseClient');
+                const { error } = await supabase.auth.signInWithPassword(credentials);
+                if (error) throw error;
+            }
 
 
 
@@ -189,7 +195,7 @@ function LoginForm() {
         } catch (err: unknown) {
 
 
-            setError(err instanceof Error ? err.message : 'No pudimos iniciar sesión. Revisá tus datos e intentá de nuevo.');
+            setError(!webSso && err instanceof Error ? err.message : 'No pudimos iniciar sesión. Revisá tus datos e intentá de nuevo.');
 
 
         } finally {
@@ -231,6 +237,7 @@ function LoginForm() {
         try {
 
 
+            const { supabase } = await import('@/lib/supabaseClient');
             const { error: authError } = await supabase.auth.signInWithIdToken({ provider: 'google', token: credential, nonce });
 
 
@@ -261,7 +268,7 @@ function LoginForm() {
         const gisWindow = window as GoogleIdentityWindow;
 
 
-        if (!useGoogleIdentity || !gisReady || !googleButtonRef.current || !gisWindow.google?.accounts.id) return;
+        if (!showGoogleIdentity || !gisReady || !googleButtonRef.current || !gisWindow.google?.accounts.id) return;
 
 
         let active = true;
@@ -333,7 +340,7 @@ function LoginForm() {
         return () => { active = false; };
 
 
-    }, [completeGoogleLogin, gisReady, handleGoogleFailure]);
+    }, [completeGoogleLogin, gisReady, handleGoogleFailure, showGoogleIdentity]);
 
 
 
@@ -351,6 +358,7 @@ function LoginForm() {
         try {
 
 
+            const { supabase } = await import('@/lib/supabaseClient');
             const { error: authError } = await supabase.auth.signInWithOAuth({
 
 
@@ -387,7 +395,7 @@ function LoginForm() {
         <>
 
 
-            {useGoogleIdentity && <Script src="https://accounts.google.com/gsi/client" strategy="afterInteractive" onLoad={() => setGisReady(true)} onError={() => setGisFailed(true)} />}
+            {showGoogleIdentity && <Script src="https://accounts.google.com/gsi/client" strategy="afterInteractive" onLoad={() => setGisReady(true)} onError={() => setGisFailed(true)} />}
 
 
             <div className="min-h-screen bg-gray-100 dark:bg-gray-900 flex flex-col items-center justify-center p-4">
@@ -405,7 +413,7 @@ function LoginForm() {
                         <Image src="/icon-512x512.png" alt="" width={56} height={56} className="h-14 w-14 rounded-2xl shadow-md mb-4" />
 
 
-                        <h1 className="text-2xl font-bold text-center text-gray-900 dark:text-white">Ingresá a PayAlert</h1>
+                        <h1 id="login-title" className="text-2xl font-bold text-center text-gray-900 dark:text-white">Ingresá a PayAlert</h1>
 
 
                         <p className="mt-1 text-sm text-center text-gray-500 dark:text-gray-400">Controlá los cobros de tu negocio en tiempo real</p>
@@ -414,7 +422,7 @@ function LoginForm() {
                     </div>
 
 
-                    {searchParams.get('password_reset') === 'success' && (
+                    {!webSso && searchParams.get('password_reset') === 'success' && (
 
 
                         <div role="status" className="bg-green-50 text-green-700 text-sm p-3 rounded-lg mb-4 dark:bg-green-900/30 dark:text-green-300">Tu contraseña se actualizó. Ya podés ingresar.</div>
@@ -423,7 +431,7 @@ function LoginForm() {
                     )}
 
 
-                    {loginErrors[searchParams.get('error') ?? ''] && (
+                    {!webSso && loginErrors[searchParams.get('error') ?? ''] && (
 
 
                         <div role="alert" className="bg-red-50 text-red-600 text-sm p-3 rounded-lg mb-4">{loginErrors[searchParams.get('error') ?? '']}</div>
@@ -435,10 +443,10 @@ function LoginForm() {
 
 
 
-                    {useGoogleIdentity && !gisFailed && <div ref={googleButtonRef} aria-busy={googleLoading} className="w-full min-h-11 flex justify-center overflow-hidden" />}
+                    {showGoogleIdentity && !gisFailed && <div ref={googleButtonRef} aria-busy={googleLoading} className="w-full min-h-11 flex justify-center overflow-hidden" />}
 
 
-                    {(!useGoogleIdentity || gisFailed) && <button
+                    {!webSso && (!showGoogleIdentity || gisFailed) && <button
 
 
                         type="button"
@@ -489,10 +497,10 @@ function LoginForm() {
                     </button>}
 
 
-                    {useGoogleIdentity && !gisReady && !gisFailed && <div aria-live="polite" className="sr-only">Cargando Google…</div>}
+                    {showGoogleIdentity && !gisReady && !gisFailed && <div aria-live="polite" className="sr-only">Cargando Google…</div>}
 
 
-                    <div aria-hidden="true" className="my-6 flex items-center gap-4 text-xs font-medium text-gray-500 dark:text-gray-400">
+                    {!webSso && <div aria-hidden="true" className="my-6 flex items-center gap-4 text-xs font-medium text-gray-500 dark:text-gray-400">
 
 
                         <span className="h-px flex-1 bg-gray-200 dark:bg-gray-700" />
@@ -504,10 +512,10 @@ function LoginForm() {
                         <span className="h-px flex-1 bg-gray-200 dark:bg-gray-700" />
 
 
-                    </div>
+                    </div>}
 
 
-                    <form onSubmit={handleLogin} className="space-y-6">
+                    <form aria-labelledby="login-title" onSubmit={handleLogin} className="space-y-6">
 
 
                         <FormField label="Correo Electrónico" name="email" type="email" autoComplete="email" value={values.email} onChange={value => change('email', value)} onBlur={() => loginForm.blur('email')} error={errorFor('email')} placeholder="usuario@ejemplo.com" required icon={<Mail className="h-5 w-5" />} />
@@ -520,7 +528,7 @@ function LoginForm() {
 
 
 
-                        <div className="-mt-4 text-right"><a href="/forgot-password" className="text-sm font-medium text-blue-600 underline underline-offset-4 hover:text-blue-700 dark:text-blue-400">¿Olvidaste tu contraseña?</a></div>
+                        {!webSso && <div className="-mt-4 text-right"><a href="/forgot-password" className="text-sm font-medium text-blue-600 underline underline-offset-4 hover:text-blue-700 dark:text-blue-400">¿Olvidaste tu contraseña?</a></div>}
 
 
 
