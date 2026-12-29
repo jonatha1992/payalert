@@ -29,7 +29,7 @@ describe('GET /api/admin/apps', () => {
     mocks.eq.mockImplementation((column: string, value: string) => {
       rows = rows.filter((row) => row[column] === value);
     });
-    mocks.from.mockReturnValue({ select: () => ({ eq: mocks.eq, order: async () => ({ data: rows, error: null }) }) });
+    mocks.from.mockReturnValue({ select: () => ({ eq: mocks.eq, order: () => ({ range: async (from: number, end: number) => ({ data: rows.slice(from, end + 1), count: rows.length, error: null }) }) }) });
   });
   it('returns 401 without a session', async () => {
     mocks.profile.mockResolvedValue(null);
@@ -52,15 +52,17 @@ describe('GET /api/admin/apps', () => {
     expect(mocks.eq).toHaveBeenCalledTimes(1);
     expect(mocks.eq).toHaveBeenCalledWith('business_id', 'b');
     const body = await response.json();
-    expect(body).toEqual({ apps: [{ slug: 'huellitas', active: true, allowed_origins: ['https://app.example'], deposit_default: 5000, connect_return_url: 'https://app.example/return', connected: true, account: { provider: 'mercado_pago', provider_account_id: '12345' } }] });
+    expect(body).toEqual({ page: 1, pageSize: 50, total: 1, apps: [{ slug: 'huellitas', active: true, allowed_origins: ['https://app.example'], deposit_default: 5000, connect_return_url: 'https://app.example/return', connected: true, account: { provider: 'mercado_pago', provider_account_id: '12345' } }] });
     expect(JSON.stringify(body)).not.toMatch(/secret-credentials|secret-webhook|secret-api-hash|secret-service-account/);
   });
-  it('lists apps from all businesses without a filter for a system admin', async () => {
+  it('lists a page across all businesses and counts all matches for a system admin', async () => {
     mocks.profile.mockResolvedValue({ userId: 'u', role: 'admin', businessId: null, assignedStoreId: null });
-    const response = await GET(new NextRequest('https://example.test/api/admin/apps'));
+    const response = await GET(new NextRequest('https://example.test/api/admin/apps?page=2&pageSize=1'));
     expect(response.status).toBe(200);
     expect(mocks.from).toHaveBeenCalledWith('client_apps');
     expect(mocks.eq).not.toHaveBeenCalled();
-    expect((await response.json()).apps.map((app: { slug: string }) => app.slug)).toEqual(['huellitas', 'other-app']);
+    const result = await response.json();
+    expect(result).toMatchObject({ total: 2, page: 2, pageSize: 1 });
+    expect(result.apps.map((app: { slug: string }) => app.slug)).toEqual(['other-app']);
   });
 });

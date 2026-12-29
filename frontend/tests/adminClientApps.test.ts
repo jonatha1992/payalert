@@ -3,13 +3,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 const state = vi.hoisted(() => ({ deleted: false, profile: null as { userId: string; role: string; businessId: string | null; assignedStoreId: null } | null, app: null as Record<string, unknown> | null, connection: null as { id: string } | null, business: null as { id: string } | null, inserted: null as Record<string, unknown> | null, charges: [] as Record<string, unknown>[], inviteError: null as { code?: string; message?: string } | null, invite: null as Record<string, unknown> | null }));
-vi.mock('@/lib/server/session', () => ({ getSessionProfile: async () => state.profile, getServiceClient: () => ({ from: (table: string) => new Query(table) }) }));
+const listing = vi.hoisted(() => ({ rpc: vi.fn(), tables: vi.fn(), range: vi.fn() }));
+vi.mock('@/lib/server/session', () => ({ getSessionProfile: async () => state.profile, getServiceClient: () => ({
+  from: (table: string) => { listing.tables(table); return new Query(table); }, rpc: listing.rpc,
+}) }));
 vi.mock('@/lib/server/audit', () => ({ recordAuditEvent: async () => undefined }));
 
 class Query {
   filters: Record<string, unknown> = {}; action = 'select'; payload: Record<string, unknown> | null = null; projection = '';
   constructor(private table: string) {}
   select(columns = '') { this.projection = columns; return this; } order() { return this; } in() { return this; } neq() { return this; }
+  async range(from: number, to: number) { listing.range(from, to); return { data: this.result(true), count: 51, error: null }; }
   eq(key: string, value: unknown) { this.filters[key] = value; return this; }
   insert(payload: Record<string, unknown>) { this.action = 'insert'; this.payload = payload; return this; }
   update(payload: Record<string, unknown>) { this.action = 'update'; this.payload = payload; return this; }
@@ -47,9 +51,28 @@ function request(method: string, body?: unknown) { return new NextRequest('https
 const valid = { name: 'Clínica Huellitas' };
 
 describe('admin client apps API', () => {
-  beforeEach(() => { state.profile = admin; state.app = null; state.business = null; state.inserted = null; state.connection = { id: conn }; state.charges = []; });
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.profile = admin; state.app = null; state.business = null; state.inserted = null; state.connection = { id: conn }; state.charges = [];
+    listing.rpc.mockResolvedValue({ data: [{ app_id: 'app-id', total: 2400, approved: 2200, pending: 20, approved_amount: 125_000_000, latest_charge_at: null }], error: null });
+  });
   it('denies non-admin callers with 403', async () => { state.profile = { ...admin, role: 'owner' }; expect((await GET(request('GET'))).status).toBe(403); });
-  it('never returns the stored API-key hash from list responses', async () => { state.app = { id: 'app-id', slug: 'app', business_id: biz, connection_id: conn, allowed_origins: [], deposit_default: 500, item_title: 'Test', active: true, api_key_hash: 'sensitive' }; const response = await GET(request('GET')); expect(await response.text()).not.toContain('api_key_hash'); });
+  it('paginates before requesting aggregates and omits secrets on a successful list response', async () => {
+    state.app = { id: 'app-id', slug: 'app', business_id: biz, connection_id: conn, allowed_origins: [], deposit_default: 500, item_title: 'Test', active: true, api_key_hash: 'sensitive' };
+    const response = await GET(new NextRequest('https://payalert.test/api/admin/client-apps?page=2'));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body).toMatchObject({ total: 51, page: 2, pageSize: 50, apps: [{ id: 'app-id', metrics: { total: 2400, approved: 2200, pending: 20, approved_amount: 125_000_000 } }] });
+    expect(JSON.stringify(body)).not.toMatch(/api_key_hash|sensitive/);
+    expect(listing.range).toHaveBeenCalledWith(50, 99);
+    expect(listing.tables.mock.calls).toEqual([['client_apps']]);
+    expect(listing.rpc).toHaveBeenCalledExactlyOnceWith('admin_client_app_metrics', { p_app_ids: ['app-id'] });
+  });
+  it('rejects invalid pagination before opening the database', async () => {
+    expect((await GET(new NextRequest('https://payalert.test/api/admin/client-apps?pageSize=101'))).status).toBe(400);
+    expect(listing.tables).not.toHaveBeenCalled();
+    expect(listing.rpc).not.toHaveBeenCalled();
+  });
   it('creates an app using only its name and a generated technical business', async () => { const response = await POST(request('POST', valid)); const body = await response.json(); expect(response.status).toBe(201); expect(body.app.slug).toBe('clinica-huellitas'); expect(state.business).toEqual({ id: 'business-id' }); expect(state.inserted).toMatchObject({ slug: 'clinica-huellitas', business_id: 'business-id', connection_id: null, allowed_origins: [], deposit_default: 5000, item_title: 'Seña' }); expect(body.api_key).toMatch(/^pa_clinica-huellitas_/); });
   it('rejects a slug over the limit', async () => { expect((await POST(request('POST', { name: 'a'.repeat(51) }))).status).toBe(400); expect(state.inserted).toBeNull(); });
   it.each(['***', '!!!', 'こんにちは'])('rejects a name without a valid slug: %s', async (name) => { expect((await POST(request('POST', { name }))).status).toBe(400); expect(state.inserted).toBeNull(); });

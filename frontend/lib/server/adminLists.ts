@@ -31,13 +31,13 @@ export async function listAdminUsers(db: SupabaseClient, params: URLSearchParams
   return { users: rows, total, page, pageSize };
 }
 
-export async function listAdminApps(db: SupabaseClient, businessId: string | null) {
+export async function listAdminApps(db: SupabaseClient, businessId: string | null, params: URLSearchParams) {
+  const { page, pageSize, from, end } = adminPagination(params);
   const query = db.from('client_apps')
-    .select('slug,active,allowed_origins,deposit_default,connect_return_url,connection_id,payment_connections(provider,provider_account_id,status)');
+    .select('slug,active,allowed_origins,deposit_default,connect_return_url,connection_id,payment_connections(provider,provider_account_id,status)', { count: 'exact' });
   if (businessId !== null) query.eq('business_id', businessId);
-  const { data, error } = await query.order('slug');
-  if (error) throw error;
-  const apps = (data ?? []).map((row) => {
+  const { rows, total } = await queryPage(query.order('slug'), from, end);
+  const apps = rows.map((row) => {
     const connection = Array.isArray(row.payment_connections) ? row.payment_connections[0] : row.payment_connections;
     const connected = row.connection_id !== null && connection?.status === 'CONNECTED';
     return {
@@ -53,7 +53,7 @@ export async function listAdminApps(db: SupabaseClient, businessId: string | nul
       } : null,
     };
   });
-  return { apps };
+  return { apps, total, page, pageSize };
 }
 
 export async function listAdminCharges(db: SupabaseClient, businessId: string, params: URLSearchParams) {

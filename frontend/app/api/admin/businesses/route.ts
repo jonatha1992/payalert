@@ -5,7 +5,7 @@ import { createBusiness, listBusinesses } from '@/lib/server/businesses';
 
 
 export function GET(request: NextRequest) {
-  return pageRoute(request, ['admin'], 'No pudimos cargar los negocios.', async (db) => ({ businesses: await listBusinesses(db) }));
+  return pageRoute(request, ['admin'], 'No pudimos cargar los negocios.', (db) => listBusinesses(db, request.nextUrl.searchParams));
 }
 
 export function POST(request: NextRequest) {

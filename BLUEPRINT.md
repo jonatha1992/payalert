@@ -28,6 +28,8 @@
 - /api/admin/apps: admin ve todas; owner solo las apps de su negocio (client_apps.business_id).
 - Integraciones (Control Apps #38766, CU-01): el diálogo compartido confirma la desconexión y Sonner informa el resultado. El pie global carga el SVG local de TecnoFusion de forma diferida, sin llamadas nuevas a la API.
 - UI (#41245): guía optativa en el ingreso, encabezados accesibles compartidos en tablas, filtros en el desglose por sucursal y toast al fallar la carga de Sucursales. El rediseño visual queda pendiente de diseño aprobado.
+- Listados admin (#41287): Negocios, Apps vinculadas y `/api/admin/apps` devuelven 50 filas por defecto (máximo 100). Negocios filtra y ordena antes de paginar. Apps vinculadas usa métricas SQL y trae solo el último intento por app. Requisito antes de publicar el código: aplicar `supabase/migrations/202612290001_admin_client_app_metrics.sql` en la base correspondiente. El preview de Tester Hub no tiene base real y solo verifica regresiones generales.
+- Medición #41287, PostgreSQL local en memoria con datos sintéticos: 120 → 50 apps por pedido; 9.520 cobros de origen (1.000 filas con el tope anterior) → 50 filas agregadas, de 129.287 → 11.823 bytes JSON en la consulta de métricas con dicho tope. Se verificaron sumas, conteos, últimas fechas y permisos de ejecución. No son tiempos ni volúmenes de producción.
 
 - SEO: `/robots.txt` y `/sitemap.xml` se sirven como metadata estática sin sesión. El sitemap incluye inicio, login y las páginas legales; usa `NEXT_PUBLIC_APP_URL` o el dominio canónico por defecto.
 

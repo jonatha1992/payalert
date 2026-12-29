@@ -1,134 +1,135 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { pageApi } from '@/lib/ui/pageApi';
-import { Plus, Pencil, Trash2, Loader2, RefreshCw } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
+import { Plus, Pencil, Trash2, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { useDeleteConfirmation } from '@/components/ui/useDeleteConfirmation';
+import { SortableHeader, type TableSort } from '@/components/ui/SortableHeader';
+import { TableSkeleton } from '@/components/ui/Skeleton';
+import { AdminPagination, type AdminPage } from '@/components/ui/AdminPagination';
 import { friendlyErrorMessage } from '@/lib/ui/errorMessage';
+import { pageApi } from '@/lib/ui/pageApi';
 
-interface Business {
-    id: string;
-    name: string;
-    created_at: string;
-}
+interface Business { id: string; name: string; created_at: string }
+const columns = { name: 'Nombre', id: 'ID', created_at: 'Fecha de alta' };
+type SortKey = keyof Business;
 
 export default function BusinessesPage() {
+    return <Suspense fallback={<TableSkeleton />}><Businesses /></Suspense>;
+}
+
+function Businesses() {
     const { askToDelete, deleteDialog } = useDeleteConfirmation('¿Estás seguro de que deseas eliminar este negocio?');
-    const [businesses, setBusinesses] = useState<Business[]>([]);
+    const [data, setData] = useState<(AdminPage & { businesses: Business[] }) | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [deleting, setDeleting] = useState(false);
+    const params = useSearchParams();
+    const query = params.toString();
+    const search = params.get('search') ?? '';
+    const key = params.get('sort');
+    const sort: TableSort<SortKey> = { key: key === 'name' || key === 'id' ? key : 'created_at', dir: params.get('dir') === 'asc' ? 'asc' : 'desc' };
 
-    const fetchBusinesses = async () => {
+    const fetchBusinesses = useCallback(async (signal?: AbortSignal) => {
         setLoading(true);
         setError(null);
         try {
-            const { businesses } = await pageApi<{ businesses: Business[] }>('/api/admin/businesses');
-            setBusinesses(businesses);
-        } catch (err: unknown) {
-            setError(friendlyErrorMessage(err, 'No pudimos cargar los negocios.'));
-            toast.error(friendlyErrorMessage(err, 'No pudimos cargar los negocios.'));
+            const result = await pageApi<AdminPage & { businesses: Business[] }>(`/api/admin/businesses?${query}`, { signal });
+            if (!signal?.aborted) setData(result);
+        } catch (cause) {
+            if (signal?.aborted) return;
+            const message = friendlyErrorMessage(cause, 'No pudimos cargar los negocios.');
+            setError(message);
+            toast.error(message);
         } finally {
-            setLoading(false);
+            if (!signal?.aborted) setLoading(false);
         }
-    };
+    }, [query]);
 
     useEffect(() => {
-        fetchBusinesses();
-    }, []);
+        const request = new AbortController();
+        void fetchBusinesses(request.signal);
+        return () => request.abort();
+    }, [fetchBusinesses]);
+
+    function updateParams(changes: Record<string, string>) {
+        const next = new URLSearchParams(query);
+        for (const [name, value] of Object.entries(changes)) {
+            if (value) next.set(name, value);
+            else next.delete(name);
+        }
+        history.pushState(null, '', `/admin/businesses?${next}`);
+    }
 
     const handleDelete = (id: string) => askToDelete(async () => {
         setDeleting(true);
         try {
             await pageApi(`/api/admin/businesses/${id}`, { method: 'DELETE' });
-            setBusinesses(businesses.filter((b) => b.id !== id));
             toast.success('Negocio eliminado');
-        } catch (err: unknown) {
-            toast.error(friendlyErrorMessage(err, 'No se pudo eliminar el negocio.'));
+            if (data?.businesses.length === 1 && data.page > 1) updateParams({ page: String(data.page - 1) });
+            else await fetchBusinesses();
+        } catch (cause) {
+            toast.error(friendlyErrorMessage(cause, 'No se pudo eliminar el negocio.'));
         } finally {
             setDeleting(false);
         }
     });
 
     return (
-        <div className="space-y-6">
+        <section className="space-y-4">
             {deleteDialog}
-            <div className="flex justify-between items-center">
+            <header className="flex flex-wrap items-center justify-between gap-3">
                 <h1 className="text-3xl font-bold text-gray-800 dark:text-white">Negocios</h1>
-                <Link
-                    href="/admin/businesses/new"
-                    className="flex items-center space-x-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition-colors"
-                >
-                    <Plus size={20} />
-                    <span>Agregar Negocio</span>
+                <Link href="/admin/businesses/new" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-blue-600 px-4 text-white hover:bg-blue-700">
+                    <Plus size={20} aria-hidden="true" /> Agregar negocio
                 </Link>
-            </div>
-
-            {loading ? (
-                <div className="flex justify-center items-center h-64">
-                    <Loader2 className="animate-spin text-blue-600" size={48} />
-                </div>
-            ) : error ? (
-                <div className="bg-red-50 text-red-600 p-4 rounded-lg flex items-center justify-between">
+            </header>
+            <form key={search} className="flex flex-wrap items-center gap-3" onSubmit={(event) => {
+                event.preventDefault();
+                updateParams({ search: String(new FormData(event.currentTarget).get('search') ?? '').trim(), page: '' });
+            }}>
+                <input name="search" type="search" aria-label="Buscar negocios por nombre" placeholder="Buscar por nombre"
+                    defaultValue={search} maxLength={120} className="min-h-11 min-w-0 rounded-lg border border-gray-300 bg-transparent px-3 dark:border-gray-600" />
+                <button type="submit" className="min-h-11 px-2 text-sm underline" disabled={deleting}>Buscar</button>
+                {search && <button type="button" className="min-h-11 px-2 text-sm underline" disabled={deleting} onClick={() => updateParams({ search: '', page: '' })}>Limpiar filtros</button>}
+            </form>
+            {error ? (
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-red-50 p-4 text-red-700">
                     <span>{error}</span>
-                    <button onClick={fetchBusinesses} className="flex items-center space-x-1 hover:underline"><RefreshCw size={16} /> <span>Reintentar</span></button>
+                    <button onClick={() => void fetchBusinesses()} className="inline-flex min-h-11 items-center gap-2 underline"><RefreshCw size={16} aria-hidden="true" /> Reintentar</button>
                 </div>
-            ) : businesses.length === 0 ? (
-                <div className="bg-white dark:bg-gray-800 rounded-xl p-8 text-center shadow-sm">
-                    <p className="text-gray-500 dark:text-gray-400 mb-4">No se encontraron negocios.</p>
-                    <Link
-                        href="/admin/businesses/new"
-                        className="text-blue-600 hover:underline"
-                    >
-                        Crea tu primer negocio
-                    </Link>
-                </div>
-            ) : (
-                <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm overflow-hidden border border-gray-200 dark:border-gray-700">
-                    <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                        <thead className="bg-gray-50 dark:bg-gray-700">
-                            <tr>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Nombre</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">ID</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Creado El</th>
-                                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Acciones</th>
-                            </tr>
-                        </thead>
-                        <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                            {businesses.map((business) => (
-                                <tr key={business.id} className="hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
-                                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
-                                        {business.name}
-                                    </td>
-                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400 font-mono">
-                                        {business.id}
-                                    </td>
-                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
-                                        {new Date(business.created_at).toLocaleDateString()}
-                                    </td>
-                                    <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium space-x-2">
-                                        <Link
-                                            href={`/admin/businesses/${business.id}/edit`}
-                                            className="text-indigo-600 hover:text-indigo-900 dark:text-indigo-400 dark:hover:text-indigo-300 inline-block"
-                                        >
-                                            <Pencil size={18} />
-                                        </Link>
-                                        <button
-                                            onClick={() => handleDelete(business.id)}
-                                            disabled={deleting}
-                                            className="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 inline-block"
-                                        >
-                                            <Trash2 size={18} />
-                                        </button>
-                                    </td>
+            ) : loading && !data ? <TableSkeleton /> : data && (
+                <>
+                    <div className="max-h-[65vh] overflow-auto rounded-lg border border-gray-200 dark:border-gray-700" role="region" aria-label="Tabla de negocios" aria-busy={loading} tabIndex={0}>
+                        <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                            <thead className="sticky top-0 z-20 bg-gray-50 dark:bg-gray-900">
+                                <tr>
+                                    {(Object.keys(columns) as SortKey[]).map((key) => <SortableHeader key={key} label={columns[key]} sortKey={key} sort={sort}
+                                        sticky={key === 'name'} disabled={loading || deleting} onSort={(next) => updateParams({ sort: next, dir: sort.key === next && sort.dir === 'asc' ? 'desc' : 'asc', page: '' })} />)}
+                                    <th scope="col" className="px-4 text-right text-xs font-medium text-gray-500 dark:text-gray-300">Acciones</th>
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
+                            </thead>
+                            <tbody className="divide-y divide-gray-200 bg-white dark:divide-gray-700 dark:bg-gray-800">
+                                {data.businesses.map((business) => <tr key={business.id}>
+                                    <th scope="row" className="sticky left-0 bg-white px-4 py-2 text-left text-sm font-medium dark:bg-gray-800">{business.name}</th>
+                                    <td className="whitespace-nowrap px-4 py-2 font-mono text-sm">{business.id}</td>
+                                    <td className="whitespace-nowrap px-4 py-2 text-sm tabular-nums">{new Date(business.created_at).toLocaleDateString('es-AR')}</td>
+                                    <td className="whitespace-nowrap px-4 text-right">
+                                        <Link href={`/admin/businesses/${business.id}/edit`} aria-label={`Editar ${business.name}`} title="Editar negocio"
+                                            className="inline-grid size-11 place-items-center text-blue-700 dark:text-blue-300"><Pencil size={18} aria-hidden="true" /></Link>
+                                        <button onClick={() => handleDelete(business.id)} disabled={deleting || loading} aria-label={`Eliminar ${business.name}`} title="Eliminar negocio"
+                                            className="inline-grid size-11 place-items-center text-red-700 disabled:opacity-50 dark:text-red-300"><Trash2 size={18} aria-hidden="true" /></button>
+                                    </td>
+                                </tr>)}
+                                {!data.businesses.length && <tr><td colSpan={4} className="p-4 text-sm text-gray-500">{search && !data.total ? 'Sin resultados para estos filtros.' : data.total ? 'No hay negocios en esta página.' : 'Todavía no cargaste negocios.'}</td></tr>}
+                            </tbody>
+                        </table>
+                    </div>
+                    <AdminPagination label="Páginas de negocios" data={data} busy={loading || deleting} onChange={(page) => updateParams({ page: String(page) })} />
+                </>
             )}
-        </div>
+        </section>
     );
 }
