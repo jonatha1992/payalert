@@ -26,7 +26,7 @@ as $$
   ) as charges
   left join lateral (
     select l.created_at, l.new_data from public.audit_logs as l
-    where l.entity_id = app.id::text and l.action = 'browser_connect_link'
+    where l.entity_id = app.id and l.action = 'browser_connect_link'
     order by l.created_at desc, l.id desc limit 1
   ) as attempt on true
   where app.id = any (p_app_ids);
