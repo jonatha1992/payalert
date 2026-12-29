@@ -27,9 +27,22 @@ export const viewport: Viewport = {
   userScalable: false,
 };
 
+const description = "Enterate en el momento de cada cobro por Mercado Pago y Ualá.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL("https://payalert.tecnofusion.dev"),
   title: "PayAlert",
-  description: "Admin Dashboard for PayAlert",
+  description,
+  openGraph: {
+    title: "PayAlert: avisos de cobro al instante",
+    description,
+    url: "/",
+    siteName: "PayAlert",
+    locale: "es_AR",
+    type: "website",
+    images: [{ url: "/og.png", width: 1200, height: 630, alt: "PayAlert" }],
+  },
+  twitter: { card: "summary_large_image" },
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
