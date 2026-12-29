@@ -36,7 +36,7 @@ export function TransactionsTab({ data, options, loading, onChange }: Props) {
           <button type="button" disabled={loading} className={`${pageButton} disabled:opacity-50`} onClick={() => {
             setSearchTerm('');
             onChange({ ...options, page: 1, search: '' });
-          }}>Limpiar búsqueda</button>
+          }}>Limpiar filtros</button>
         )}
         <span role="status" className="text-sm text-gray-500 tabular-nums">
           {loading ? 'Cargando transacciones…' : `${total.toLocaleString('es-AR')} transacciones`}

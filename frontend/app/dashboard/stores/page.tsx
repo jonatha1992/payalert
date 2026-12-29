@@ -5,6 +5,7 @@ import { pageApi, jsonRequest } from '@/lib/ui/pageApi';
 import { useAuth } from '@/components/AuthProvider';
 import { Store, Plus, Loader2, MapPin, Phone, Trash2, Pencil, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { friendlyErrorMessage } from '@/lib/ui/errorMessage';
 import { useDeleteConfirmation } from '@/components/ui/useDeleteConfirmation';
 import { useFormValidation } from '@/hooks/useFormValidation';
 import { validationSchemas } from '@/lib/validation';
@@ -37,6 +38,7 @@ export default function StoresPage() {
             setStores(stores);
         } catch (error) {
             console.error('Error fetching stores:', error);
+            toast.error(friendlyErrorMessage(error, 'No pudimos cargar las sucursales. Intentá de nuevo.'));
         } finally {
             setLoading(false);
         }

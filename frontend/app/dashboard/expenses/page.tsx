@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { DollarSign, Plus, X, Calendar, MapPin, Tag, Search, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
+import { DollarSign, Plus, X, Calendar, MapPin, Tag, Search } from 'lucide-react';
+import { SortableHeader } from '@/components/ui/SortableHeader';
 import { pageApi, jsonRequest } from '@/lib/ui/pageApi';
 import { useAuth } from '@/components/AuthProvider';
 import { toast } from 'sonner';
@@ -29,34 +30,6 @@ type SortState = { key: SortKey; dir: 'asc' | 'desc' };
 
 const controlClass = 'min-h-11 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-white px-3 py-2 text-sm';
 const clearClass = 'inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-300 dark:border-gray-600 px-3 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700';
-
-function SortableHeader({ label, sortKey, sort, onSort, align = 'left', sticky }: {
-    label: string;
-    sortKey: SortKey;
-    sort: SortState;
-    onSort: (key: SortKey) => void;
-    align?: 'left' | 'right';
-    sticky?: boolean;
-}) {
-    const active = sort.key === sortKey;
-    const Icon = active ? (sort.dir === 'asc' ? ArrowUp : ArrowDown) : ArrowUpDown;
-    return (
-        <th
-            scope="col"
-            aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-            className={`px-6 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider ${align === 'right' ? 'text-right' : 'text-left'} ${sticky ? 'sticky left-0 z-30 bg-gray-50 dark:bg-gray-900' : ''}`}
-        >
-            <button
-                type="button"
-                onClick={() => onSort(sortKey)}
-                className={`inline-flex min-h-11 items-center gap-2 ${align === 'right' ? 'flex-row-reverse' : ''} ${active ? 'text-gray-900 dark:text-white' : ''}`}
-            >
-                {label}
-                <Icon size={14} aria-hidden="true" />
-            </button>
-        </th>
-    );
-}
 
 export default function ExpensesPage() {
     const { profile } = useAuth();

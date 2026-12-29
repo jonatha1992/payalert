@@ -414,6 +414,14 @@ function LoginForm() {
 
 
                         <h1 id="login-title" className="text-2xl font-bold text-center text-gray-900 dark:text-white">Ingresá a PayAlert</h1>
+                        <details className="mt-3 text-left text-sm text-gray-600 dark:text-gray-300">
+                            <summary className="min-h-11 cursor-pointer py-3 font-medium">¿Primera vez? Cómo se usa PayAlert</summary>
+                            <ol className="list-decimal space-y-2 pl-5">
+                                <li>Ingresá con la cuenta que te asignaron para tu negocio.</li>
+                                <li>Si atendés caja, abrí la terminal para generar un cobro y ver cuándo se confirma.</li>
+                                <li>Si administrás un negocio, revisá los movimientos y reportes desde el menú.</li>
+                            </ol>
+                        </details>
 
 
                         <p className="mt-1 text-sm text-center text-gray-500 dark:text-gray-400">Controlá los cobros de tu negocio en tiempo real</p>

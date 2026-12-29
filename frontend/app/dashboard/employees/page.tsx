@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { Users, UserPlus, X, Search, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
+import { Users, UserPlus, X, Search } from 'lucide-react';
+import { SortableHeader } from '@/components/ui/SortableHeader';
 import { pageApi, jsonRequest } from '@/lib/ui/pageApi';
 import { useAuth } from '@/components/AuthProvider';
 import { toast } from 'sonner';
@@ -28,33 +29,6 @@ type SortKey = 'name' | 'email' | 'role';
 type SortState = { key: SortKey; dir: 'asc' | 'desc' };
 
 const controlClass = 'min-h-11 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-white px-3 py-2 text-sm';
-
-function SortableHeader({ label, sortKey, sort, onSort, sticky }: {
-    label: string;
-    sortKey: SortKey;
-    sort: SortState;
-    onSort: (key: SortKey) => void;
-    sticky?: boolean;
-}) {
-    const active = sort.key === sortKey;
-    const Icon = active ? (sort.dir === 'asc' ? ArrowUp : ArrowDown) : ArrowUpDown;
-    return (
-        <th
-            scope="col"
-            aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-            className={`px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider ${sticky ? 'sticky left-0 z-30 bg-gray-50 dark:bg-gray-900' : ''}`}
-        >
-            <button
-                type="button"
-                onClick={() => onSort(sortKey)}
-                className={`inline-flex min-h-11 items-center gap-2 ${active ? 'text-gray-900 dark:text-white' : ''}`}
-            >
-                {label}
-                <Icon size={14} aria-hidden="true" />
-            </button>
-        </th>
-    );
-}
 
     export default function EmployeesPage() {
         const { profile } = useAuth();

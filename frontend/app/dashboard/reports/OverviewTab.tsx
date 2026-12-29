@@ -1,7 +1,20 @@
+import { useState } from 'react';
 import { BarChart3, DollarSign, PieChart as PieChartIcon, Store, TrendingDown, TrendingUp } from 'lucide-react';
+import { SortableHeader, type TableSort } from '@/components/ui/SortableHeader';
 import { formatCurrency, type ReportData } from './reportData';
 
+const storeColumns = { name: 'Sucursal', income: 'Ingresos', expenses: 'Gastos', balance: 'Balance', count: 'Transacciones' };
+type StoreKey = keyof typeof storeColumns;
+
 export function OverviewTab({ data }: { data: ReportData }) {
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<TableSort<StoreKey>>({ key: 'income', dir: 'desc' });
+  const visibleStores = data.storesBreakdown.filter((store) => store.name.toLocaleLowerCase('es-AR').includes(search.trim().toLocaleLowerCase('es-AR')))
+    .sort((a, b) => {
+      const key = sort.key;
+      const delta = key === 'name' ? a.name.localeCompare(b.name, 'es-AR') : a[key] - b[key];
+      return sort.dir === 'asc' ? delta : -delta;
+    });
   return (
     <div className="space-y-6">
       {/* Tarjetas de resumen */}
@@ -45,31 +58,26 @@ export function OverviewTab({ data }: { data: ReportData }) {
               Desglose por Sucursal
             </h3>
           </div>
-          <div className="overflow-x-auto">
+          <div className="flex flex-wrap items-center gap-3 px-4 py-2">
+            <input type="search" aria-label="Buscar sucursal" placeholder="Buscar sucursal" value={search}
+              onChange={(event) => setSearch(event.target.value)} className="min-h-11 min-w-0 rounded-lg border border-gray-300 bg-transparent px-3 dark:border-gray-600" />
+            {search && <button type="button" className="min-h-11 px-2 text-sm underline" onClick={() => setSearch('')}>Limpiar filtros</button>}
+          </div>
+          <div className="max-h-[65vh] overflow-auto" role="region" aria-label="Tabla por sucursal" tabIndex={0}>
             <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-              <thead className="bg-gray-50 dark:bg-gray-900">
+              <thead className="sticky top-0 z-20 bg-gray-50 dark:bg-gray-900">
                 <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Sucursal
-                  </th>
-                  <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Ingresos
-                  </th>
-                  <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Gastos
-                  </th>
-                  <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Balance
-                  </th>
-                  <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Transacciones
-                  </th>
+                  {(Object.keys(storeColumns) as StoreKey[]).map((key) => (
+                    <SortableHeader key={key} label={storeColumns[key]} sortKey={key} sort={sort}
+                      onSort={(next) => setSort({ key: next, dir: sort.key === next && sort.dir === 'asc' ? 'desc' : 'asc' })}
+                      sticky={key === 'name'} align={key === 'name' ? 'left' : 'right'} />
+                  ))}
                 </tr>
               </thead>
-              <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                {data.storesBreakdown.map((store) => (
+              <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700 tabular-nums">
+                {visibleStores.map((store) => (
                   <tr key={store.id}>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                    <td className="sticky left-0 bg-white dark:bg-gray-800 px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                       {store.name}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-emerald-600">
@@ -83,7 +91,7 @@ export function OverviewTab({ data }: { data: ReportData }) {
                     }`}>
                       {formatCurrency(store.balance)}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-500">
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-500">
                       {store.count}
                     </td>
                   </tr>
@@ -91,6 +99,7 @@ export function OverviewTab({ data }: { data: ReportData }) {
               </tbody>
             </table>
           </div>
+          {visibleStores.length === 0 && <p role="status" className="p-4 text-sm text-gray-500">Sin resultados para estos filtros.</p>}
         </div>
       )}
 

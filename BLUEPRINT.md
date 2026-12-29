@@ -27,6 +27,7 @@
 - Caducidad del Hub (Control Apps #39894): selecciona hasta 100 IDs vencidos por lote y los vence con un único UPDATE condicional a `pending` y al mismo corte. Cuenta solo los IDs actualizados; la reconciliación de reembolsos no cambia.
 - /api/admin/apps: admin ve todas; owner solo las apps de su negocio (client_apps.business_id).
 - Integraciones (Control Apps #38766, CU-01): el diálogo compartido confirma la desconexión y Sonner informa el resultado. El pie global carga el SVG local de TecnoFusion de forma diferida, sin llamadas nuevas a la API.
+- UI (#41245): guía optativa en el ingreso, encabezados accesibles compartidos en tablas, filtros en el desglose por sucursal y toast al fallar la carga de Sucursales. El rediseño visual queda pendiente de diseño aprobado.
 
 - SEO: `/robots.txt` y `/sitemap.xml` se sirven como metadata estática sin sesión. El sitemap incluye inicio, login y las páginas legales; usa `NEXT_PUBLIC_APP_URL` o el dominio canónico por defecto.
 
