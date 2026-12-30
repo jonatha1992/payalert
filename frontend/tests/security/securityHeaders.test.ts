@@ -29,6 +29,18 @@ describe('securityHeaders', () => {
     expect(buildContentSecurityPolicy(undefined, true)).toContain("'unsafe-eval'");
   });
 
+  it('habilita solo la ruta del beacon de Cloudflare, con o sin sufijo de versión', () => {
+    const csp = byKey()['Content-Security-Policy'];
+    const scripts = csp.split('; ').find((directive) => directive.startsWith('script-src '))?.split(' ');
+    expect(scripts).toContain('https://static.cloudflareinsights.com/beacon.min.js');
+    expect(scripts).toContain('https://static.cloudflareinsights.com/beacon.min.js/');
+    expect(scripts).not.toContain('https://static.cloudflareinsights.com');
+    const connections = csp.split('; ').find((directive) => directive.startsWith('connect-src '))?.split(' ');
+    // La inyección automática envía las métricas al mismo sitio (/cdn-cgi/rum).
+    expect(connections).toContain("'self'");
+    expect(connections?.some((source) => source.includes('cloudflareinsights.com'))).toBe(false);
+  });
+
   it('habilita Google Identity para el login', () => {
     const csp = buildContentSecurityPolicy();
     expect(csp).toMatch(/script-src[^;]*accounts\.google\.com/);

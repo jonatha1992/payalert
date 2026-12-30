@@ -1,11 +1,12 @@
 // Cabeceras de seguridad HTTP para todas las rutas (las aplica next.config.ts).
 // La CSP lista solo los orígenes que usa el navegador: Supabase (REST y realtime)
-// y Google Identity en el login. Next inyecta scripts inline sin nonce, por eso
-// script-src mantiene 'unsafe-inline'.
+// y Google Identity en el login, más el beacon inyectado por Cloudflare.
+// Next inyecta scripts inline sin nonce, por eso script-src mantiene 'unsafe-inline'.
 
 type Header = { key: string; value: string };
 
 const GOOGLE_ACCOUNTS = "https://accounts.google.com";
+const CLOUDFLARE_BEACON = "https://static.cloudflareinsights.com/beacon.min.js";
 
 function supabaseOrigins(supabaseUrl?: string): string[] {
   if (!supabaseUrl) return ["https://*.supabase.co", "wss://*.supabase.co"];
@@ -14,7 +15,7 @@ function supabaseOrigins(supabaseUrl?: string): string[] {
 }
 
 export function buildContentSecurityPolicy(supabaseUrl?: string, isDev = false): string {
-  const scriptSrc = ["'self'", "'unsafe-inline'", GOOGLE_ACCOUNTS];
+  const scriptSrc = ["'self'", "'unsafe-inline'", GOOGLE_ACCOUNTS, CLOUDFLARE_BEACON, `${CLOUDFLARE_BEACON}/`];
   if (isDev) scriptSrc.push("'unsafe-eval'");
   const directives: Record<string, string[]> = {
     "default-src": ["'self'"],
