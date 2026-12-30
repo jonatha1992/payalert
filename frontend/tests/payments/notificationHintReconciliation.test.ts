@@ -23,7 +23,8 @@ describe('device notification reconciliation', () => {
   });
   it('replaces a matched hint with the confirmed payment instead of adding a second transaction', async () => {
     let reads = 0;
-    const builder: Record<string, any> = {};
+    type Builder = Record<string, ReturnType<typeof vi.fn>>;
+    const builder: Builder = {};
     for (const method of ['eq', 'gte', 'lte']) builder[method] = vi.fn(() => builder);
     builder.select = vi.fn((columns: string) => {
       reads += 1;

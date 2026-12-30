@@ -27,7 +27,7 @@ let accountExists: boolean;
 
 function makeDb() {
   return { from(table: string) {
-    const query: any = { table, filters: [], values: null };
+    const query = { table, filters: [] as Array<[string, unknown]>, values: null as unknown };
     const chain = new Proxy(query, { get(target, key) {
       if (key === 'then') return undefined;
       if (key === 'select' || key === 'update' || key === 'insert') return (value?: unknown) => { if (key === 'update') { target.values = value; updates.push({ table, values: value, filters: target.filters }); } if (key === 'insert') target.values = value; return chain; };
@@ -83,8 +83,8 @@ describe('connect invitation callback', () => {
   it('saves the connection, links only the invited app, consumes invite and redirects to its allowed URL', async () => {
     const response = await invoke();
     expect(response.status).toBe(307); expect(response.headers.get('location')).toBe('https://shop.test/connect/return?source=invite&mp=connected');
-    expect(updates.some((item) => item.table === 'client_apps' && (item.values as any).connection_id === 'conn-1' && item.filters.some(([key, value]) => key === 'id' && value === 'app-1'))).toBe(true);
-    expect(updates.some((item) => item.table === 'connect_invites' && (item.values as any).used_at)).toBe(true);
+    expect(updates.some((item) => item.table === 'client_apps' && (item.values as { connection_id?: unknown }).connection_id === 'conn-1' && item.filters.some(([key, value]) => key === 'id' && value === 'app-1'))).toBe(true);
+    expect(updates.some((item) => item.table === 'connect_invites' && (item.values as { used_at?: unknown }).used_at)).toBe(true);
     expect(recordAuditEvent).toHaveBeenCalledOnce();
   });
   it('redirects to failed and leaves invitation unused when Mercado Pago code exchange fails', async () => {

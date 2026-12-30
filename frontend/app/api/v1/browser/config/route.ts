@@ -11,9 +11,9 @@ const patchCors = (origin: string) => ({ ...corsHeaders(origin), 'Access-Control
 
 // La dueña cambia el monto de la seña desde su app; PayAlert es la única fuente del monto.
 export async function PATCH(request: NextRequest) {
-  const origin = request.headers.get('origin'); let app: Awaited<ReturnType<typeof loadClientApp>> = null; let email: string | undefined;
+  const origin = request.headers.get('origin'); let app: Awaited<ReturnType<typeof loadClientApp>> = null; const auditContext: { email?: string } = {};
   const audit = async (etapa: string, code: string, status: number, extra: Record<string, unknown> = {}) => {
-    try { await getServiceClient().from('audit_logs').insert({ action: 'browser_deposit_update', entity_type: 'client_app', entity_id: app?.id ?? null, business_id: app?.business_id ?? null, user_id: null, new_data: { etapa, code, status, email: masked(email), origin, ...extra }, ip_address: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null, user_agent: request.headers.get('user-agent') }); }
+    try { await getServiceClient().from('audit_logs').insert({ action: 'browser_deposit_update', entity_type: 'client_app', entity_id: app?.id ?? null, business_id: app?.business_id ?? null, user_id: null, new_data: { etapa, code, status, email: masked(auditContext.email), origin, ...extra }, ip_address: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null, user_agent: request.headers.get('user-agent') }); }
     catch (error) { console.error('[browser/config] etapa=bitacora reason=insert_failed', error); }
   };
   const fail = async (etapa: string, code: string, message: string, status: number, allowed = false) => {
@@ -31,7 +31,7 @@ export async function PATCH(request: NextRequest) {
   let identity;
   try { identity = token ? await verifyFirebaseIdToken(token, app.firebase_project_id) : { ok: false as const, reason: 'malformed' as const }; } catch { return fail('token', 'token_verification_failed', 'No pudimos validar tu sesión, probá de nuevo', 502, true); }
   if (!identity.ok) return fail('token', identity.reason, identity.reason === 'token_expired' ? 'Tu sesión venció, cerrá sesión y volvé a entrar' : 'Sesión inválida.', identity.reason === 'jwks_fetch_failed' ? 502 : 401, true);
-  email = identity.email;
+  auditContext.email = identity.email;
   if (!(app.owner_emails ?? []).map((v) => v.toLowerCase()).includes(identity.email)) return fail('owner', 'not_owner', 'Solo la dueña puede cambiar la seña', 403, true);
   const deposit = body.deposit;
   if (typeof deposit !== 'number' || !Number.isInteger(deposit) || deposit < 1 || deposit > 1_000_000) return fail('body', 'invalid_deposit', 'La seña debe ser un número entero entre $1 y $1.000.000', 400, true);

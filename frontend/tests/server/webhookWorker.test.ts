@@ -27,7 +27,7 @@ describe('webhook worker', () => {
     const { WebhookQueue } = await import('@/lib/server/webhookQueue');
     const row = event(7);
     let update: Record<string, unknown> = {};
-    const query: any = {
+    const query = {
       select: () => query, update: (patch: Record<string, unknown>) => { update = patch; return query; },
       eq: () => query, maybeSingle: async () => ({ data: { attempts: row.attempts }, error: null }),
       then: (resolve: (value: unknown) => unknown) => resolve({ error: null }),

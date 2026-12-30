@@ -1,15 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
-const mocks = vi.hoisted(() => ({ profile: vi.fn(), log: vi.fn(), check: vi.fn(async () => ({ allowed: true, remaining: 20, retryAfter: 60 })), tables: {} as Record<string, any> }));
+const mocks = vi.hoisted(() => ({ profile: vi.fn(), log: vi.fn(), check: vi.fn(async () => ({ allowed: true, remaining: 20, retryAfter: 60 })), tables: {} as Record<string, DeviceQuery> }));
 vi.mock('@/lib/server/session', () => ({ getSessionProfile: mocks.profile, scopeErrorResponse: (e: Error, _request: NextRequest) => e.message === 'unauthorized' ? Response.json({ error: 'Unauthorized' }, { status: 401 }) : null, getServiceClient: () => ({ from: (name: string) => mocks.tables[name] }) }));
 vi.mock('@/lib/security/rateLimiter', () => ({ apiRateLimiter: { check: mocks.check } }));
 vi.mock('@/lib/server/structuredLog', () => ({ logStructured: mocks.log }));
 import { POST, DELETE } from '@/app/api/push/devices/route';
 
-function chain(_table: string) { const q: any = {}; for (const method of ['upsert','update','eq','is']) q[method] = vi.fn(() => q); return q; }
+type DeviceMethod = ReturnType<typeof vi.fn<() => DeviceQuery>>;
+interface DeviceQuery { upsert: DeviceMethod; update: DeviceMethod; eq: DeviceMethod; is: DeviceMethod }
+function chain(): DeviceQuery {
+ const q: DeviceQuery = { upsert: vi.fn(() => q), update: vi.fn(() => q), eq: vi.fn(() => q), is: vi.fn(() => q) };
+ return q;
+}
 const valid = 'ExponentPushToken[abc123]';
-beforeEach(() => { vi.clearAllMocks(); mocks.profile.mockResolvedValue({ userId:'user-1', businessId:'biz-1', role:'owner', assignedStoreId:null }); mocks.tables.device_push_tokens = chain('device_push_tokens'); });
+beforeEach(() => { vi.clearAllMocks(); mocks.profile.mockResolvedValue({ userId:'user-1', businessId:'biz-1', role:'owner', assignedStoreId:null }); mocks.tables.device_push_tokens = chain(); });
 describe('push device routes', () => {
  it('registers a valid token under session scope, not body scope', async () => {
   const res = await POST(new NextRequest('https://example.test/api/push/devices', { method:'POST', body:JSON.stringify({ platform:'ios', expoPushToken:valid, businessId:'attacker', userId:'attacker' }) }), {});

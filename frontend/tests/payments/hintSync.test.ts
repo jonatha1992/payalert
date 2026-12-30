@@ -8,14 +8,15 @@ process.env.PAYMENTS_ENCRYPTION_KEY = randomBytes(32).toString('base64');
 const connection: PaymentConnection = { id:'c1', businessId:'biz', storeId:null, provider:'mercado_pago', providerAccountId:'acct', status:'CONNECTED', credentials:{access_token:'mock'}, webhookSecret:null };
 function setup(appearsAt?:number, fail?:Error, active=true) {
  let state='PENDING', syncCalls=0, pushed=0, conditionalUpdates=0, mpCalls=0, connectionQueries=0; const logs:Record<string,unknown>[]=[];
- const makeBuilder=(table:string)=>{ let operation='select'; const filters:Record<string,unknown>={}; const b:Record<string,any>={};
-  b.select=vi.fn(()=>{operation='select';return b;}); b.update=vi.fn((values:Record<string,unknown>)=>{operation='update';b.values=values;return b;});
+ const makeBuilder=(table:string)=>{ let operation='select'; const filters:Record<string,unknown>={}; const b:Record<string,unknown>={};
+  let patch: Record<string, unknown> | undefined;
+  b.select=vi.fn(()=>{operation='select';return b;}); b.update=vi.fn((values:Record<string,unknown>)=>{operation='update';patch=values;return b;});
   for(const m of ['eq','in','gte','lte']) b[m]=vi.fn((key:string,value:unknown)=>{filters[key]=value;return b;});
   b.maybeSingle=vi.fn(async()=>({data:state==='PENDING'?{provider_status:state,amount:100}:{provider_status:state},error:null}));
   b.then=(resolve:(x:unknown)=>unknown,reject?:(e:unknown)=>unknown)=>{let result:unknown;
    if(table==='payment_connections'&&operation==='select'){connectionQueries++;result={data:active?[{id:connection.id,business_id:'biz',store_id:null,provider:'mercado_pago',provider_account_id:'acct',status:'CONNECTED',credentials_encrypted:encryptSecret(JSON.stringify({access_token:'mock'})),webhook_secret_encrypted:null}]:[],error:null};}
    else if(table==='transactions'&&operation==='select') result={data:state==='PENDING'?{provider_status:state,amount:100}:{provider_status:state},error:null};
-   else if(table==='transactions'&&operation==='update'){conditionalUpdates++;const matches=state==='PENDING'&&filters.provider_status==='PENDING';if(matches&&b.values?.provider_status==='CONFIRMED')state='CONFIRMED';result={data:matches?[{id:filters.id}]:[],error:null};}
+   else if(table==='transactions'&&operation==='update'){conditionalUpdates++;const matches=state==='PENDING'&&filters.provider_status==='PENDING';if(matches&&patch?.provider_status==='CONFIRMED')state='CONFIRMED';result={data:matches?[{id:filters.id}]:[],error:null};}
    else result={data:null,error:null}; return Promise.resolve(result).then(resolve,reject);}; return b; };
  const db={from:vi.fn((table:string)=>makeBuilder(table))} as never;
  const mp=new MercadoPagoConnector(vi.fn(async()=>{mpCalls++;if(fail)throw fail;return new Response(JSON.stringify({results:[{id:'real',status:'approved',transaction_amount:100,date_approved:new Date().toISOString(),payment_type_id:'bank_transfer',collector_id:'acct'}]}),{status:200});}) as typeof fetch);

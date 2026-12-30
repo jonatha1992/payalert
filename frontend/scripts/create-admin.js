@@ -1,6 +1,6 @@
-const { createClient } = require('@supabase/supabase-js');
-const fs = require('fs');
-const path = require('path');
+import { createClient } from '@supabase/supabase-js';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 if (process.env.NODE_ENV === 'production') {
     console.error('❌ Refusing to run create-admin script in production environment.');
@@ -8,7 +8,7 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 // Cargar variables de entorno manualmente desde .env.local si existe
-const envPath = path.resolve(__dirname, '../.env.local');
+const envPath = fileURLToPath(new URL('../.env.local', import.meta.url));
 let envConfig = {};
 if (fs.existsSync(envPath)) {
     envConfig = fs.readFileSync(envPath, 'utf8').split('\n').reduce((acc, line) => {

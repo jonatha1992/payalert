@@ -28,10 +28,10 @@ export async function OPTIONS(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const origin = request.headers.get('origin'); let app: Awaited<ReturnType<typeof loadClientApp>> = null; let email: string | undefined;
+  const origin = request.headers.get('origin'); let app: Awaited<ReturnType<typeof loadClientApp>> = null; const auditContext: { email?: string } = {};
   const fail = async (etapa: string, code: string, message: string, status: number, allowed = false) => {
     console.error(`[browser/connect-link] etapa=${etapa} reason=${code}`);
-    await audit(request, app, etapa, code, status, email, origin);
+    await audit(request, app, etapa, code, status, auditContext.email, origin);
     return NextResponse.json({ error: message, code }, { status, headers: cors(origin, allowed) });
   };
   let body: { app?: unknown };
@@ -48,12 +48,12 @@ export async function POST(request: NextRequest) {
     const messages: Record<string, string> = { token_expired: 'Tu sesión venció, cerrá sesión y volvé a entrar', wrong_audience: 'La app no está configurada para este proyecto Firebase', jwks_fetch_failed: 'No pudimos validar tu sesión con Google, probá de nuevo' };
     return fail('token', identity.reason, messages[identity.reason] ?? 'Token de Firebase inválido.', identity.reason === 'jwks_fetch_failed' ? 502 : 401, true);
   }
-  email = identity.email;
+  auditContext.email = identity.email;
   if (!(app.owner_emails ?? []).map((value) => value.toLowerCase()).includes(identity.email)) return fail('owner', 'not_owner', 'Solo la dueña puede conectar Mercado Pago', 403, true);
-  if (app.connection_id) { await audit(request, app, 'complete', 'already_connected', 200, email, origin); return NextResponse.json({ connected: true }, { headers: cors(origin, true) }); }
+  if (app.connection_id) { await audit(request, app, 'complete', 'already_connected', 200, identity.email, origin); return NextResponse.json({ connected: true }, { headers: cors(origin, true) }); }
   try {
     const result = await createConnectInvite(app.id, request.url);
-    await audit(request, app, 'complete', 'ok', 200, email, origin);
+    await audit(request, app, 'complete', 'ok', 200, identity.email, origin);
     return NextResponse.json(result, { headers: cors(origin, true) });
   } catch (error) {
     if (error instanceof ConnectInviteError) return fail('invite', 'invite_unavailable', error.message, 503, true);

@@ -4,7 +4,9 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const { apiKeyHash, createInviteToken, getOrCreateBusiness, inviteTokenHash, inviteUrl, parseHours, validateConfig } = require('../../../scripts/register-client-app.js');
+import registerClientApp from '../../../scripts/register-client-app.js';
+
+const { apiKeyHash, createInviteToken, getOrCreateBusiness, inviteTokenHash, inviteUrl, parseHours, validateConfig } = registerClientApp;
 const config = { slug: 'shop', business_id: 'business-1', connection_id: 'connection-1', allowed_origins: ['https://shop.test'], deposit_default: 2500 };
 
 describe('register-client-app generic mode', () => {

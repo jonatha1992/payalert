@@ -1,3 +1,5 @@
+import { createClient } from '@supabase/supabase-js';
+
 export type RateLimitResult = { allowed: boolean; remaining: number; retryAfter: number };
 export interface RateLimiter { check(key: string): Promise<RateLimitResult> }
 export interface RateLimitConfig { maxRequests: number; windowMs: number }
@@ -46,7 +48,6 @@ function createDistributedLimiter(config: RateLimitConfig): RateLimiter {
   try {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (url && key) {
-      const { createClient } = require('@supabase/supabase-js') as typeof import('@supabase/supabase-js');
       const client = createClient(url, key, { auth: { persistSession: false } });
       rpc = async (rateKey, windowSeconds, limit) => client.rpc('rate_limit_hit', { p_key: rateKey, p_window_seconds: windowSeconds, p_limit: limit });
     }

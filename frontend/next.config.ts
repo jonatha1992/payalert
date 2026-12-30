@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 import { execFileSync } from "node:child_process";
+import nextPwa from "next-pwa";
+import defaultRuntimeCaching from "next-pwa/cache.js";
 import { buildSecurityHeaders } from "./lib/securityHeaders";
 import pkg from "./package.json";
 
@@ -19,13 +21,11 @@ const buildTime = new Intl.DateTimeFormat("en-GB", {
   hourCycle: "h23",
 }).format(new Date()).replace(",", "");
 
-const defaultRuntimeCaching = require("next-pwa/cache");
-
 export function isSessionRequest({ url, sameOrigin }: { url: URL; sameOrigin: boolean }) {
   return sameOrigin && /^\/(?:api|login|admin|dashboard)(?:\/|$)/.test(url.pathname);
 }
 
-const withPWA = require("next-pwa")({
+const withPWA = nextPwa({
   dest: "public",
   disable: process.env.NODE_ENV === "development",
   runtimeCaching: [
