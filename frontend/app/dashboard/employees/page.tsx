@@ -65,24 +65,21 @@ const controlClass = 'min-h-11 rounded-lg border border-gray-200 dark:border-gra
             dir: current.key === key && current.dir === 'asc' ? 'desc' : 'asc',
         }));
 
-        const fetchEmployees = useCallback(async () => {
-            try {
-                const { employees } = await pageApi<{ employees: Employee[] }>('/api/employees');
-                setEmployees(employees);
-            } catch {
-                toast.error('No pudimos cargar los empleados.');
-            } finally {
-                setLoading(false);
-            }
-        }, []);
+        const fetchEmployees = useCallback((signal?: AbortSignal) => (
+            pageApi<{ employees: Employee[] }>('/api/employees', { signal })
+                .then(({ employees }) => { if (!signal?.aborted) setEmployees(employees); })
+                .catch(() => { if (!signal?.aborted) toast.error('No pudimos cargar los empleados.'); })
+                .finally(() => { if (!signal?.aborted) setLoading(false); })
+        ), []);
 
         useEffect(() => {
             if (!profile?.business_id) return;
             const controller = new AbortController();
-            void fetchEmployees();
-            void pageApi<{ stores: Store[] }>('/api/stores', { signal: controller.signal })
-                .then(({ stores }) => setStores(stores))
-                .catch(() => { if (!controller.signal.aborted) toast.error('No pudimos cargar las sucursales.'); });
+            const { signal } = controller;
+            void fetchEmployees(signal);
+            void pageApi<{ stores: Store[] }>('/api/stores', { signal })
+                .then(({ stores }) => { if (!signal.aborted) setStores(stores); })
+                .catch(() => { if (!signal.aborted) toast.error('No pudimos cargar las sucursales.'); });
             return () => controller.abort();
         }, [profile?.business_id, fetchEmployees]);
 

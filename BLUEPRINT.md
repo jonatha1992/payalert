@@ -37,6 +37,7 @@
 - Dependencias (Control Apps #41892): Next 16.5.3 fijo y Vitest 5 (los mocks usados con `new` van con `function`, no con flecha). `overrides` en `frontend` (`serialize-javascript`) y `mobile` (`plist`, `react-dom` igual a `react`; subirlo junto con React). Queda la alerta alta de `xlsx`, sin arreglo en npm: solo se usa para escribir el Excel de movimientos.
 
 ## Pendientes
+- Lint frontend (#42008): corregidas las dos lecturas de reloj durante render y los 9 errores de `react-hooks/set-state-in-effect`. Las preferencias locales se suscriben a cambios y los efectos de carga esperan la respuesta de la API para publicar el resultado. Quedan 61 errores preexistentes de TypeScript/estilo; no se deshabilitaron reglas.
 - `MP_OAUTH_REDIRECT_URI` sigue apuntando a `payalert-kappa.vercel.app`; migrar la URL registrada en Mercado Pago y el webhook antes de apagar Vercel.
 - Apagar Vercel (el cron de `vercel.json` duplica al de `payalert-cron`).
 - Dev tenia commits propios no portados a test (`ed9de14` version.json endpoint, `ecdfc89` footer, `de802af` backup del server: docs/diagrams, investigacion). Siguen en `origin/dev-server-backup`/historia previa.

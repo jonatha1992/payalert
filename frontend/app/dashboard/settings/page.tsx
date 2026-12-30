@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { usePaymentSound, useVisualAlerts } from '@/hooks/useLocalNotificationPreferences';
 import { X, Store, Bell } from 'lucide-react';
 import { pageApi, jsonRequest } from '@/lib/ui/pageApi';
 import { useAuth } from '@/components/AuthProvider';
@@ -8,20 +9,15 @@ import { Spinner } from '@/components/ui/Spinner';
 import { toast } from 'sonner';
 import PushNotificationSettings from '@/components/PushNotificationSettings';
 import audioManager from '@/lib/audioManager';
-import { isToastEnabled, setToastEnabled } from '@/lib/notificationPreferences';
+import { setToastEnabled } from '@/lib/notificationPreferences';
 
 export default function DashboardSettingsPage() {
     const { profile } = useAuth();
     const [isEditBusinessOpen, setIsEditBusinessOpen] = useState(false);
     const [businessName, setBusinessName] = useState('');
     const [loading, setLoading] = useState(false);
-    const [soundEnabled, setSoundEnabled] = useState(true);
-    const [toastEnabled, setToastEnabledState] = useState(true);
-
-    useEffect(() => {
-        setSoundEnabled(audioManager.isAudioEnabled());
-        setToastEnabledState(isToastEnabled());
-    }, []);
+    const soundEnabled = usePaymentSound();
+    const toastEnabled = useVisualAlerts();
 
     const handleOpenEditBusiness = async () => {
         if (!profile?.business_id) return;
@@ -50,14 +46,12 @@ export default function DashboardSettingsPage() {
 
     const toggleToast = () => {
         const next = !toastEnabled;
-        setToastEnabledState(next);
         setToastEnabled(next);
         toast.info(`Alertas visuales ${next ? 'activadas' : 'desactivadas'}`);
     };
 
     const toggleSound = () => {
         const next = !soundEnabled;
-        setSoundEnabled(next);
         audioManager.setEnabled(next);
         toast.info(`Sonido de notificación ${next ? 'activado' : 'desactivado'}`);
     };

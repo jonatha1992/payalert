@@ -53,6 +53,7 @@ describe('UX audit fixes (#42081, #42080, #42262)', () => {
     // Browser localStorage persistence & error resilience
     const store = new Map<string, string>();
     vi.stubGlobal('window', {
+      dispatchEvent: vi.fn(),
       localStorage: {
         getItem: (key: string) => store.get(key) ?? null,
         setItem: (key: string, value: string) => { store.set(key, value); },
@@ -66,6 +67,7 @@ describe('UX audit fixes (#42081, #42080, #42262)', () => {
 
     // Failing localStorage
     vi.stubGlobal('window', {
+      dispatchEvent: vi.fn(),
       localStorage: {
         getItem: () => { throw new Error('denied'); },
         setItem: () => { throw new Error('denied'); },
@@ -82,6 +84,7 @@ describe('UX audit fixes (#42081, #42080, #42262)', () => {
 
     const store = new Map<string, string>();
     vi.stubGlobal('window', {
+      dispatchEvent: vi.fn(),
       localStorage: {
         getItem: (key: string) => store.get(key) ?? null,
         setItem: (key: string, value: string) => { store.set(key, value); },
@@ -94,11 +97,10 @@ describe('UX audit fixes (#42081, #42080, #42262)', () => {
     expect(isToastEnabled()).toBe(false);
 
     const settingsSource = read('app/dashboard/settings/page.tsx');
-    expect(settingsSource).toContain('audioManager.isAudioEnabled()');
+    expect(settingsSource).toContain('usePaymentSound()');
     expect(settingsSource).toContain('audioManager.setEnabled(');
-    expect(settingsSource).toContain('isToastEnabled()');
+    expect(settingsSource).toContain('useVisualAlerts()');
     expect(settingsSource).toContain('setToastEnabled(');
-    expect(settingsSource).toContain('useEffect(');
     expect(settingsSource).toContain('role="switch"');
     expect(settingsSource).toContain('aria-checked=');
     expect(settingsSource).toContain('aria-label="Alertas Visuales (Toast)"');

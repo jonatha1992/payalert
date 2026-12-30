@@ -22,6 +22,7 @@ import Link from 'next/link';
 import { useDashboardStats } from '@/hooks/useDashboardStats';
 import { useStorePaymentPolling } from '@/hooks/useStorePaymentPolling';
 import { useState, useEffect, useRef } from 'react';
+import { usePaymentSound } from '@/hooks/useLocalNotificationPreferences';
 import { supabase } from '@/lib/supabaseClient';
 import audioManager from '@/lib/audioManager';
 import { isToastEnabled } from '@/lib/notificationPreferences';
@@ -88,7 +89,7 @@ function EmployeeTerminal({ profile }: { profile: Profile }) {
     const [payments, setPayments] = useState<Payment[]>([]);
     const [listening, setListening] = useState(false);
     const assignedStoreId = profile.assigned_store_id;
-    const [audioEnabled, setAudioEnabled] = useState(true);
+    const audioEnabled = usePaymentSound();
     const [showNotification, setShowNotification] = useState(false);
     const [lastPayment, setLastPayment] = useState<Payment | null>(null);
     const notificationTimer = useRef<number | undefined>(undefined);
@@ -115,14 +116,8 @@ function EmployeeTerminal({ profile }: { profile: Profile }) {
 
     useEffect(() => () => window.clearTimeout(notificationTimer.current), [webSso, assignedStoreId]);
 
-    useEffect(() => {
-        setAudioEnabled(audioManager.isAudioEnabled());
-    }, []);
-
-    // Guardar preferencia de audio
     const toggleAudio = () => {
         const newValue = !audioEnabled;
-        setAudioEnabled(newValue);
         audioManager.setEnabled(newValue);
         
         if (newValue) {

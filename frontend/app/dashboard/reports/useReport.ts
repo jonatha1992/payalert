@@ -29,8 +29,13 @@ export function useReport(businessId: string | undefined) {
   const [loaded, setLoaded] = useState<{ data: ReportData; params: URLSearchParams; options: ListOptions } | null>(null);
   const [pending, setPending] = useState<'report' | 'list' | null>(null);
   const request = useRef<AbortController | null>(null);
-  const today = new Date().toISOString().split('T')[0];
-  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+  const [{ today, thirtyDaysAgo }] = useState(() => {
+    const now = Date.now();
+    return {
+      today: new Date(now).toISOString().split('T')[0],
+      thirtyDaysAgo: new Date(now - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+    };
+  });
 
   const [filters, setFilters] = useState<ReportFilters>({
     startDate: thirtyDaysAgo,

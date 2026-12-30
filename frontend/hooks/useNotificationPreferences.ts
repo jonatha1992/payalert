@@ -15,34 +15,33 @@ const DEFAULT_PREFERENCES: NotificationPreferences = {
 };
 
 export function useNotificationPreferences(businessId?: string) {
-  const [preferences, setPreferences] = useState(DEFAULT_PREFERENCES);
-  const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState<{ businessId: string; preferences: NotificationPreferences } | null>(null);
+  const preferences = loaded?.businessId === businessId && loaded ? loaded.preferences : DEFAULT_PREFERENCES;
+  const loading = Boolean(businessId && loaded?.businessId !== businessId);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!businessId) {
-      setLoading(false);
-      return;
-    }
-    let active = true;
-    setLoading(true);
-    fetch(`/api/notification-preferences?businessId=${encodeURIComponent(businessId)}`)
+    if (!businessId) return;
+    const request = new AbortController();
+    const { signal } = request;
+    fetch(`/api/notification-preferences?businessId=${encodeURIComponent(businessId)}`, { signal })
       .then(async (response) => {
         if (!response.ok) throw new Error('No pudimos cargar las preferencias.');
         const data = await response.json();
-        if (active) setPreferences(data.preferences);
+        if (!signal.aborted) setLoaded({ businessId, preferences: data.preferences });
       })
       .catch((error) => {
+        if (signal.aborted) return;
         console.error('Error fetching notification preferences:', error);
-      })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+        setLoaded({ businessId, preferences: DEFAULT_PREFERENCES });
+      });
+    return () => request.abort();
   }, [businessId]);
 
   const update = useCallback(async (key: keyof NotificationPreferences, value: boolean) => {
-    if (!businessId || key === 'emailEnabled') return;
+    if (!businessId || loading || key === 'emailEnabled') return;
     const previous = preferences;
-    setPreferences((current) => ({ ...current, [key]: value }));
+    setLoaded({ businessId, preferences: { ...preferences, [key]: value } });
     setSaving(true);
     try {
       const response = await fetch(`/api/notification-preferences?businessId=${encodeURIComponent(businessId)}`, {
@@ -52,14 +51,14 @@ export function useNotificationPreferences(businessId?: string) {
       });
       if (!response.ok) throw new Error('No pudimos guardar la preferencia.');
       const data = await response.json();
-      setPreferences(data.preferences);
+      setLoaded((current) => current?.businessId === businessId ? { businessId, preferences: data.preferences } : current);
     } catch (error) {
-      setPreferences(previous);
+      setLoaded((current) => current?.businessId === businessId ? { businessId, preferences: previous } : current);
       throw error;
     } finally {
       setSaving(false);
     }
-  }, [businessId, preferences]);
+  }, [businessId, loading, preferences]);
 
   return { preferences, loading, saving, update };
 }

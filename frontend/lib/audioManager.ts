@@ -1,6 +1,8 @@
 // Audio Manager para notificaciones de pago
 // Genera tonos de notificación directamente con Web Audio API
 
+import { notifyLocalPreferenceChange } from './notificationPreferences';
+
 export const AUDIO_ENABLED_STORAGE_KEY = 'payalert_audio_enabled';
 
 interface AudioOptions {
@@ -48,6 +50,7 @@ class AudioManager {
     } catch (error) {
       console.warn('[AudioManager] No se pudo guardar preferencia de audio:', error);
     }
+    notifyLocalPreferenceChange(AUDIO_ENABLED_STORAGE_KEY);
   }
 
   // Verificar si los sonidos están habilitados

@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import type { ReportQuery } from '@/lib/reports/query';
 
 export interface Movement {
@@ -38,26 +39,52 @@ const INITIAL_FILTERS: MovementFilters = {
 export function useReportMovements(businessId?: string) {
   const [filters, setFilters] = useState<MovementFilters>(INITIAL_FILTERS);
   const [searchDraft, setSearchDraft] = useState('');
-  const [data, setData] = useState<MovementResult | null>(null);
-  const [loading, setLoading] = useState(false);
+  const params = new URLSearchParams({ businessId: businessId ?? '', pageSize: '50' });
+  for (const [key, value] of Object.entries({ ...filters, search: searchDraft })) {
+    if (value !== '' && value !== 'all' && value !== undefined) params.set(key, String(value));
+  }
+  const query = businessId ? params.toString() : '';
+  const [pending, setPending] = useState(false);
+  const [result, setResult] = useState<{ query: string; businessId: string; data: MovementResult | null } | null>(null);
+  const loading = Boolean(query && (pending || result?.query !== query));
+  const data = businessId && result?.businessId === businessId ? result.data : null;
+  const scope = useRef<{ query: string; request: AbortController } | null>(null);
 
-  const load = useCallback(async (page: number) => {
-    if (!businessId) return;
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({ businessId, page: String(page), pageSize: '50' });
-      for (const [key, value] of Object.entries({ ...filters, search: searchDraft })) {
-        if (value !== '' && value !== 'all' && value !== undefined) params.set(key, String(value));
-      }
-      const response = await fetch(`/api/reports/movements?${params}`);
-      if (!response.ok) throw new Error('Error al cargar movimientos');
-      setData(await response.json());
-    } finally {
-      setLoading(false);
-    }
-  }, [businessId, filters, searchDraft]);
+  const requestMovements = useCallback((page: number, signal: AbortSignal) => {
+    if (!businessId) return Promise.resolve();
+    return fetch(`/api/reports/movements?${query}&page=${page}`, { signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Error al cargar movimientos');
+        const data: MovementResult = await response.json();
+        if (!signal.aborted) setResult({ query, businessId, data });
+      })
+      .catch(() => {
+        if (signal.aborted) return;
+        toast.error('No pudimos cargar los movimientos.');
+        setResult((prior) => ({ query, businessId, data: prior?.businessId === businessId ? prior.data : null }));
+      })
+      .finally(() => { if (!signal.aborted) setPending(false); });
+  }, [businessId, query]);
 
-  useEffect(() => { void load(1); }, [load]);
+  useEffect(() => {
+    if (!query) return;
+    const request = new AbortController();
+    scope.current = { query, request };
+    void requestMovements(1, request.signal);
+    return () => {
+      scope.current?.request.abort();
+      scope.current = null;
+    };
+  }, [query, requestMovements]);
+
+  async function load(page: number) {
+    if (scope.current?.query !== query) return;
+    scope.current.request.abort();
+    const request = new AbortController();
+    scope.current = { query, request };
+    setPending(true);
+    await requestMovements(page, request.signal);
+  }
 
   const exportCsv = useCallback(() => {
     if (!businessId) return;

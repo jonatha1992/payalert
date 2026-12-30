@@ -24,29 +24,33 @@ export default function StoresPage() {
     const { profile } = useAuth();
     const { askToDelete, deleteDialog } = useDeleteConfirmation('¿Estás seguro de eliminar esta sucursal? Esta acción no se puede deshacer.');
     const [stores, setStores] = useState<StoreData[]>([]);
-    const [loading, setLoading] = useState(true);
+    // La sesión puede no tener un negocio asignado.
+    const businessId = profile?.business_id;
+    const [pending, setLoading] = useState(true);
+    const loading = Boolean(businessId && pending);
 
-    const fetchStores = useCallback(async () => {
-        setLoading(true);
-        if (!profile?.business_id) {
-            setLoading(false);
-            return;
-        }
-        
-        try {
-            const { stores } = await pageApi<{ stores: StoreData[] }>('/api/stores?details=true');
-            setStores(stores);
-        } catch (error) {
-            console.error('Error fetching stores:', error);
-            toast.error(friendlyErrorMessage(error, 'No pudimos cargar las sucursales. Intentá de nuevo.'));
-        } finally {
-            setLoading(false);
-        }
-    }, [profile?.business_id]);
+    const requestStores = useCallback((signal?: AbortSignal) => (
+        pageApi<{ stores: StoreData[] }>('/api/stores?details=true', { signal })
+            .then(({ stores }) => { if (!signal?.aborted) setStores(stores); })
+            .catch((error: unknown) => {
+                if (signal?.aborted) return;
+                toast.error(friendlyErrorMessage(error, 'No pudimos cargar las sucursales. Intentá de nuevo.'));
+            })
+            .finally(() => { if (!signal?.aborted) setLoading(false); })
+    ), []);
 
     useEffect(() => {
-        fetchStores();
-    }, [fetchStores]);
+        if (!businessId) return;
+        const request = new AbortController();
+        void requestStores(request.signal);
+        return () => request.abort();
+    }, [businessId, requestStores]);
+
+    function fetchStores() {
+        if (!businessId) return;
+        setLoading(true);
+        return requestStores();
+    }
 
     const [isModalOpen, setIsModalOpen] = useState(false);
     const storeForm = useFormValidation(validationSchemas.store, { name: '', address: '', phone: '' });

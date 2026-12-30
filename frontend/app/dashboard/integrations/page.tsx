@@ -255,9 +255,24 @@ export default function IntegrationsPage() {
   const time = (iso: string) => new Date(iso).toLocaleTimeString("es-AR", {
     hour: "2-digit", minute: "2-digit", timeZone: "America/Argentina/Buenos_Aires",
   });
+  const [relativeTo, setRelativeTo] = useState(Date.now);
+  const hasConnections = connections.length > 0;
+  useEffect(() => {
+    if (!hasConnections) return;
+    function refreshClock() {
+      if (document.visibilityState === "visible") setRelativeTo(Date.now());
+    }
+    const timer = window.setInterval(refreshClock, 60_000);
+    document.addEventListener("visibilitychange", refreshClock);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshClock);
+    };
+  }, [hasConnections]);
+
   const relativeTime = (iso: string | null) => {
     if (!iso) return "sin consultas registradas";
-    const minutes = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000));
+    const minutes = Math.max(0, Math.floor((relativeTo - new Date(iso).getTime()) / 60_000));
     if (minutes < 1) return "hace menos de un minuto";
     if (minutes < 60) return `hace ${minutes} min`;
     const hours = Math.floor(minutes / 60);

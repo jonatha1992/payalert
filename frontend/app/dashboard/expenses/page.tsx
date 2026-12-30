@@ -74,25 +74,31 @@ export default function ExpensesPage() {
         setCategoryFilter('');
     };
 
-    const fetchData = useCallback(async () => {
-        try {
-            setLoading(true);
-            const [{ expenses }, { stores }] = await Promise.all([
-                pageApi<{ expenses: Transaction[] }>('/api/expenses'),
-                pageApi<{ stores: Store[] }>('/api/stores'),
-            ]);
-            setExpenses(expenses);
-            setStores(stores);
-        } catch {
-            toast.error('Error al cargar gastos');
-        } finally {
-            setLoading(false);
-        }
-    }, []);
+    const requestData = useCallback((signal?: AbortSignal) => (
+        Promise.all([
+            pageApi<{ expenses: Transaction[] }>('/api/expenses', { signal }),
+            pageApi<{ stores: Store[] }>('/api/stores', { signal }),
+        ])
+            .then(([{ expenses }, { stores }]) => {
+                if (signal?.aborted) return;
+                setExpenses(expenses);
+                setStores(stores);
+            })
+            .catch(() => { if (!signal?.aborted) toast.error('Error al cargar gastos'); })
+            .finally(() => { if (!signal?.aborted) setLoading(false); })
+    ), []);
 
     useEffect(() => {
-        if (profile?.business_id) void fetchData();
-    }, [profile?.business_id, fetchData]);
+        if (!profile?.business_id) return;
+        const request = new AbortController();
+        void requestData(request.signal);
+        return () => request.abort();
+    }, [profile?.business_id, requestData]);
+
+    function fetchData() {
+        setLoading(true);
+        return requestData();
+    }
 
     const handleCreateExpense = async (e: React.FormEvent) => {
         await submit(e, async (normalized) => {

@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Plus, Pencil, Trash2, RefreshCw } from 'lucide-react';
@@ -23,36 +23,46 @@ export default function BusinessesPage() {
 function Businesses() {
     const { askToDelete, deleteDialog } = useDeleteConfirmation('¿Estás seguro de que deseas eliminar este negocio?');
     const [data, setData] = useState<(AdminPage & { businesses: Business[] }) | null>(null);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+    const [settled, setSettled] = useState<{ query: string; error: string | null } | null>(null);
     const [deleting, setDeleting] = useState(false);
     const params = useSearchParams();
     const query = params.toString();
+    const loading = settled?.query !== query;
+    const error = loading ? null : settled.error;
     const search = params.get('search') ?? '';
     const key = params.get('sort');
     const sort: TableSort<SortKey> = { key: key === 'name' || key === 'id' ? key : 'created_at', dir: params.get('dir') === 'asc' ? 'asc' : 'desc' };
 
-    const fetchBusinesses = useCallback(async (signal?: AbortSignal) => {
-        setLoading(true);
-        setError(null);
-        try {
-            const result = await pageApi<AdminPage & { businesses: Business[] }>(`/api/admin/businesses?${query}`, { signal });
-            if (!signal?.aborted) setData(result);
-        } catch (cause) {
-            if (signal?.aborted) return;
-            const message = friendlyErrorMessage(cause, 'No pudimos cargar los negocios.');
-            setError(message);
-            toast.error(message);
-        } finally {
-            if (!signal?.aborted) setLoading(false);
-        }
-    }, [query]);
+    const requestBusinesses = useCallback((signal?: AbortSignal) => (
+        pageApi<AdminPage & { businesses: Business[] }>(`/api/admin/businesses?${query}`, { signal })
+            .then((result) => {
+                if (signal?.aborted) return;
+                setData(result);
+                setSettled({ query, error: null });
+            })
+            .catch((cause: unknown) => {
+                if (signal?.aborted) return;
+                const message = friendlyErrorMessage(cause, 'No pudimos cargar los negocios.');
+                setSettled({ query, error: message });
+                toast.error(message);
+            })
+    ), [query]);
 
+    // Impedir que una respuesta anterior a un cambio de filtros reemplace la página actual.
+    const scope = useRef<{ query: string; request: AbortController } | null>(null);
     useEffect(() => {
         const request = new AbortController();
-        void fetchBusinesses(request.signal);
-        return () => request.abort();
-    }, [fetchBusinesses]);
+        scope.current = { query, request };
+        void requestBusinesses(request.signal);
+        return () => { request.abort(); scope.current = null; };
+    }, [query, requestBusinesses]);
+
+    function fetchBusinesses() {
+        const current = scope.current;
+        if (current?.query !== query) return;
+        setSettled(null);
+        return requestBusinesses(current.request.signal);
+    }
 
     function updateParams(changes: Record<string, string>) {
         const next = new URLSearchParams(query);

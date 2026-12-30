@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { KeyRound, Loader2, Pencil, Plug, Plus, RefreshCw, X, Link2 } from 'lucide-react';
 import { FormField } from '@/components/FormField';
 import { useFormValidation } from '@/hooks/useFormValidation';
@@ -19,30 +19,44 @@ export default function ClientAppsPage() {
   const [apps, setApps] = useState<App[]>([]);
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState<AdminPage | null>(null);
-  const [loading, setLoading] = useState(true); const [error, setError] = useState<string | null>(null); const [editing, setEditing] = useState<App | null>(null); const [showCreate, setShowCreate] = useState(false); const [createdKey, setCreatedKey] = useState<string | null>(null); const [copied, setCopied] = useState(false); const [saving, setSaving] = useState(false); const [inviteUrl, setInviteUrl] = useState<string | null>(null); const [inviteError, setInviteError] = useState<string | null>(null); const [inviting, setInviting] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null); const [editing, setEditing] = useState<App | null>(null); const [showCreate, setShowCreate] = useState(false); const [createdKey, setCreatedKey] = useState<string | null>(null); const [copied, setCopied] = useState(false); const [saving, setSaving] = useState(false); const [inviteUrl, setInviteUrl] = useState<string | null>(null); const [inviteError, setInviteError] = useState<string | null>(null); const [inviting, setInviting] = useState<string | null>(null);
   const createForm = useFormValidation(validationSchemas.clientApp, blank);
   const [deleting, setDeleting] = useState<App | null>(null);
-  const load = useCallback(async (signal?: AbortSignal) => {
-    setLoading(true); setError(null);
-    try {
-      const response = await fetch(`/api/admin/client-apps?page=${page}`, { signal });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? 'No pudimos cargar las apps.');
-      if (signal?.aborted) return;
-      const last = Math.max(1, Math.ceil(result.total / result.pageSize));
-      if (!result.apps.length && page > last) { setPage(last); return; }
-      setApps(result.apps);
-      setPagination({ page: result.page, pageSize: result.pageSize, total: result.total });
-    } catch (cause) {
-      if (signal?.aborted) return;
-      const message = friendlyErrorMessage(cause, 'No pudimos cargar las apps vinculadas.'); setError(message); toast.error(message);
-    } finally { if (!signal?.aborted) setLoading(false); }
-  }, [page]);
+  const [settledPage, setSettledPage] = useState<number | null>(null);
+  const loading = settledPage !== page;
+  const requestApps = useCallback((signal?: AbortSignal) => (
+    fetch(`/api/admin/client-apps?page=${page}`, { signal })
+      .then(async (response) => {
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error ?? 'No pudimos cargar las apps.');
+        if (signal?.aborted) return;
+        const last = Math.max(1, Math.ceil(result.total / result.pageSize));
+        if (!result.apps.length && page > last) { setPage(last); return; }
+        setApps(result.apps);
+        setError(null);
+        setPagination({ page: result.page, pageSize: result.pageSize, total: result.total });
+        setSettledPage(page);
+      })
+      .catch((cause: unknown) => {
+        if (signal?.aborted) return;
+        const message = friendlyErrorMessage(cause, 'No pudimos cargar las apps vinculadas.'); setError(message); toast.error(message);
+        setSettledPage(page);
+      })
+  ), [page]);
+  const scope = useRef<{ page: number; request: AbortController } | null>(null);
   useEffect(() => {
     const request = new AbortController();
-    void load(request.signal);
-    return () => request.abort();
-  }, [load]);
+    scope.current = { page, request };
+    void requestApps(request.signal);
+    return () => { request.abort(); scope.current = null; };
+  }, [page, requestApps]);
+  async function load() {
+    const current = scope.current;
+    if (current?.page !== page) return;
+    setSettledPage(null);
+    setError(null);
+    await requestApps(current.request.signal);
+  }
   async function update(id: string, changes: Record<string, unknown>) { const response = await fetch(`/api/admin/client-apps/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(changes) }); const body = await response.json(); if (!response.ok) throw new Error(body.error ?? 'No pudimos actualizar la app.'); if (body.api_key) setCreatedKey(body.api_key); await load(); }
   async function create(event: { preventDefault(): void }) { await createForm.submit(event, async (values) => { setSaving(true); try { const response = await fetch('/api/admin/client-apps', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(values) }); const body = await response.json(); if (!response.ok) throw new Error(body.error ?? 'No pudimos crear la app.'); setShowCreate(false); setCreatedKey(body.api_key); toast.success('App creada'); await load(); } catch (cause) { const message = friendlyErrorMessage(cause, 'No se pudo crear la app. Revisá tu conexión e intentá de nuevo.'); setError(message); toast.error(message); } finally { setSaving(false); } }); }
   async function copyKey() { if (!createdKey) return; try { await navigator.clipboard.writeText(createdKey); setCopied(true); toast.success('Clave copiada'); } catch (cause) { toast.error(friendlyErrorMessage(cause, 'No se pudo copiar la clave.')); } }
