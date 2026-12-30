@@ -4,3 +4,6 @@
 /supabase/.temp/
 
 .vercel
+
+# Junction temporal local; sin barra final para ignorarla aunque su destino no exista.
+/tmppa_verfrontendnode_modules
