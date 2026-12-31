@@ -37,6 +37,8 @@
 - Dependencias (Control Apps #41892): Next 16.5.3 fijo y Vitest 5 (los mocks usados con `new` van con `function`, no con flecha). `overrides` en `frontend` (`serialize-javascript`) y `mobile` (`plist`, `react-dom` igual a `react`; subirlo junto con React). Queda la alerta alta de `xlsx`, sin arreglo en npm: solo se usa para escribir el Excel de movimientos.
 
 - Lint frontend (#42008): corregidos los efectos de React, el tipado de adaptadores y mocks y las importaciones de scripts locales, sin deshabilitar reglas. `cd frontend && npm run lint` comprueba que no queden errores; las advertencias no bloquean.
+- Tester Hub en local: `docker compose -p payalert-test -f deploy/docker-compose.test.yml up -d --build` publica solo `127.0.0.1:13935`. El origen sirve Next y `/supabase` mediante un servicio exclusivo del compose de test; el contexto de producción (`frontend/`) no incluye el fixture.
+- El fixture cubre ingreso legado de un dueño, lectura del panel y un cobro confirmado del día (listado y detalle). No simula SSO, proveedores, webhooks, correo, Realtime ni operaciones de cobro; lo no soportado devuelve error. `node --test deploy/supabase-test/gateway.test.mjs` prueba su contrato.
 
 ## Pendientes
 - `MP_OAUTH_REDIRECT_URI` sigue apuntando a `payalert-kappa.vercel.app`; migrar la URL registrada en Mercado Pago y el webhook antes de apagar Vercel.
