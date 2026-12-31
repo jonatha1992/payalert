@@ -121,6 +121,7 @@ test('las sesiones web exigen clave de servicio, vencen y se revocan una sola ve
   assert.equal((await api(path, anon)).status, 401);
   assert.equal((await (await api(`${identities}${controlAppsUserId}`, service)).json())[0].users.id, ownerId);
   assert.deepEqual(await (await api(`${identities}${ownerId}`, service)).json(), []);
+  assert.deepEqual(await (await api(`${users}&${business}&select=first_name,last_name`, service)).json(), [{ first_name: 'owner', last_name: 'de prueba' }]);
   assert.equal((await api('/rest/v1/web_sso_sessions', service, 'POST', row)).status, 201);
   assert.equal((await (await api(`${path}&expires_at=gt.2029-01-01T00:00:00.000Z`, service)).json()).length, 1);
   assert.deepEqual(await (await api(`${path}&expires_at=gt.2031-01-01T00:00:00.000Z`, service)).json(), []);

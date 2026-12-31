@@ -12,7 +12,7 @@ const amount = 1250;
 export function seed(now) {
   const today = now.toISOString();
   return {
-    users: [{ id: ownerId, email: credentials.email, full_name: 'Dueño de prueba', role: 'owner', business_id: businessId, assigned_store_id: null }],
+    users: [{ id: ownerId, email: credentials.email, full_name: 'Dueño de prueba', first_name: 'owner', last_name: 'de prueba', role: 'owner', business_id: businessId, assigned_store_id: null }],
     stores: [{ id: storeId, business_id: businessId, name: 'Sucursal de prueba' }],
     expected_payments: [{
       id: chargeId, business_id: businessId, store_id: storeId, amount, currency: 'ARS', reference,

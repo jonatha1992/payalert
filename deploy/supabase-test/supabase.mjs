@@ -13,7 +13,7 @@ const authUser = {
   app_metadata: { provider: 'email', providers: ['email'] }, user_metadata: {},
 };
 const filterColumns = {
-  users: ['id'], stores: ['id', 'business_id'], expected_payments: ['id', 'business_id', 'store_id', 'status', 'expires_at'],
+  users: ['id', 'business_id'], stores: ['id', 'business_id'], expected_payments: ['id', 'business_id', 'store_id', 'status', 'expires_at'],
   transactions: ['business_id', 'store_id', 'status', 'created_at'], payment_connections: ['business_id', 'status'],
 };
 const controls = new Set(['select', 'order', 'offset', 'limit']);
