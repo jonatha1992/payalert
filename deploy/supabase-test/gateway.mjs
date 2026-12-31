@@ -1,8 +1,10 @@
 import { createServer, request } from 'node:http';
+import { createSsoProvider } from './sso.mjs';
 import { createSupabaseFixture } from './supabase.mjs';
 
 export function createGateway(nextPort = 3000) {
   const fixture = createSupabaseFixture();
+  const ssoProvider = createSsoProvider();
   return createServer({ requestTimeout: 30_000 }, (req, res) => {
     const unavailable = error => {
       if (res.destroyed) return;
@@ -20,6 +22,10 @@ export function createGateway(nextPort = 3000) {
     const url = new URL(req.url, `http://${host}`);
     if (url.pathname === '/supabase' || url.pathname.startsWith('/supabase/')) {
       void fixture(req, res, url).catch(unavailable);
+      return;
+    }
+    if (url.pathname.startsWith('/sso/')) {
+      void ssoProvider(req, res, url).catch(unavailable);
       return;
     }
     const upstream = request({ hostname: '127.0.0.1', port: nextPort, method: req.method, path: req.url,

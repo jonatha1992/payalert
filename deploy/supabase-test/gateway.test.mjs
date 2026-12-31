@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { after, before, test } from 'node:test';
-import { businessId, credentials, ownerId } from './fixtures.mjs';
+import { businessId, controlAppsUserId, credentials, ownerId, ssoClient } from './fixtures.mjs';
 import { createGateway } from './gateway.mjs';
 import { anonKey, serviceKey } from './supabase.mjs';
 
@@ -94,4 +94,36 @@ test('el RPC limita solicitudes y lo no implementado no devuelve éxito', async 
   assert.equal((await api('/rest/v1/expected_payments?campo=eq.mal', service)).status, 400);
   assert.equal((await api('/rest/v1/tabla_desconocida', service)).status, 404);
   assert.equal((await api('/auth/v1/token?grant_type=refresh_token', anon, 'POST', {})).status, 404);
+});
+
+const client = { client_id: ssoClient.id, client_secret: ssoClient.secret };
+const sso = (action, body) => fetch(`${base}/sso/${action}`, {
+  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+});
+
+test('el proveedor SSO exige cliente y clave, y cierra la sesión remota', async () => {
+  assert.equal((await sso('password', { ...credentials, client_id: client.client_id, client_secret: 'otro' })).status, 401);
+  assert.equal((await sso('password', { ...client, ...credentials, password: 'incorrecta' })).status, 401);
+  assert.equal((await sso('refresh', client)).status, 404);
+  const remote = await (await sso('password', { ...client, ...credentials })).json();
+  assert.equal(remote.user.id, controlAppsUserId);
+  const check = async () => (await (await sso('introspect', { ...client, session_id: remote.session_id })).json()).active;
+  assert.equal(await check(), true);
+  assert.equal((await sso('logout', { ...client, session_id: remote.session_id })).status, 200);
+  assert.equal(await check(), false);
+});
+
+test('las sesiones web exigen clave de servicio, vencen y se revocan una sola vez', async () => {
+  const hash = 'a'.repeat(64);
+  const row = { token_hash: hash, remote_session_id: ownerId, control_apps_user_id: controlAppsUserId, payalert_user_id: ownerId, expires_at: '2030-01-01T00:00:00.000Z' };
+  const path = `/rest/v1/web_sso_sessions?token_hash=eq.${hash}`;
+  const identities = '/rest/v1/web_sso_identities?control_apps_user_id=eq.';
+  assert.equal((await api(path, anon)).status, 401);
+  assert.equal((await (await api(`${identities}${controlAppsUserId}`, service)).json())[0].users.id, ownerId);
+  assert.deepEqual(await (await api(`${identities}${ownerId}`, service)).json(), []);
+  assert.equal((await api('/rest/v1/web_sso_sessions', service, 'POST', row)).status, 201);
+  assert.equal((await (await api(`${path}&expires_at=gt.2029-01-01T00:00:00.000Z`, service)).json()).length, 1);
+  assert.deepEqual(await (await api(`${path}&expires_at=gt.2031-01-01T00:00:00.000Z`, service)).json(), []);
+  assert.deepEqual(await (await api(path, service, 'DELETE')).json(), [{ remote_session_id: ownerId }]);
+  assert.deepEqual(await (await api(path, service, 'DELETE')).json(), []);
 });

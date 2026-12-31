@@ -119,8 +119,10 @@ describe('optional web SSO', () => {
       expect(response.headers.get('cache-control')).toBe('no-store');
     }
     vi.stubEnv('PAYALERT_WEB_SSO_ENABLED', 'true');
-    vi.stubEnv('PAYALERT_WEB_SSO_PROVIDER_ORIGIN', 'http://control.example.test');
-    expect((await login(request())).status).toBe(503);
+    for (const provider of ['http://control.example.test', 'http://127.0.0.1.example.test', 'http://10.0.0.5']) {
+      vi.stubEnv('PAYALERT_WEB_SSO_PROVIDER_ORIGIN', provider);
+      expect((await login(request())).status).toBe(503);
+    }
     expect(transport).not.toHaveBeenCalled();
     expect(authRateLimiter.check).not.toHaveBeenCalled();
   });

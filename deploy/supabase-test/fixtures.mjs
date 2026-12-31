@@ -1,5 +1,7 @@
 export const credentials = Object.freeze({ email: 'owner@payalert.test', password: 'PayAlert-RF03-Ficticia-2026!' });
 export const ownerId = '10000000-0000-4000-8000-000000000001';
+export const controlAppsUserId = '20000000-0000-4000-8000-000000000001';
+export const ssoClient = Object.freeze({ id: 'payalert-test', secret: 'payalert-test-client' });
 export const businessId = '10000000-0000-4000-8000-000000000002';
 const storeId = '10000000-0000-4000-8000-000000000003';
 const chargeId = '10000000-0000-4000-8000-000000000004';

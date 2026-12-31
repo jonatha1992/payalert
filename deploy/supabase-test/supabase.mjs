@@ -1,5 +1,7 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { businessId, credentials, ownerId, seed } from './fixtures.mjs';
+import { FixtureError, json, matchesSecret, readBody } from './http.mjs';
+import { createSsoTables } from './sso.mjs';
 
 export const anonKey = 'payalert-test-anon';
 export const serviceKey = 'payalert-test-service';
@@ -16,46 +18,11 @@ const filterColumns = {
 };
 const controls = new Set(['select', 'order', 'offset', 'limit']);
 
-class FixtureError extends Error {
-  constructor(status, message, code = 'fixture_error') {
-    super(message);
-    this.status = status;
-    this.code = code;
-  }
-}
-
-function json(res, status, body) {
-  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(body));
-}
-
 function signedToken() {
   const exp = Math.floor(Date.now() / 1000) + ttl;
   const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
   const payload = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: ownerId, aud: 'authenticated', exp })}`;
   return { value: `${payload}.${createHmac('sha256', signingKey).update(payload).digest('base64url')}`, exp };
-}
-
-function matchesSecret(actual, expected) {
-  if (typeof actual !== 'string') return false;
-  const bytes = Buffer.from(actual);
-  const expectedBytes = Buffer.from(expected);
-  return bytes.length === expectedBytes.length && timingSafeEqual(bytes, expectedBytes);
-}
-
-async function readBody(req) {
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
-    size += chunk.length;
-    if (size > 4096) { req.resume(); throw new FixtureError(413, 'Cuerpo demasiado grande'); }
-    chunks.push(chunk);
-  }
-  let body;
-  try { body = JSON.parse(Buffer.concat(chunks).toString()); }
-  catch (error) { if (!(error instanceof SyntaxError)) throw error; }
-  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new FixtureError(400, 'Se esperaba un objeto JSON');
-  return body;
 }
 
 function compare(operator, actual, expected) {
@@ -97,6 +64,7 @@ function readRows(res, req, params, table, rows) {
 export function createSupabaseFixture() {
   let session;
   const limits = new Map();
+  const ssoTables = createSsoTables();
 
   function rateLimit(key, seconds, limit) {
     const now = Date.now();
@@ -158,6 +126,10 @@ export function createSupabaseFixture() {
         // El único cobro está confirmado: la actualización válida afecta cero filas.
         res.writeHead(204).end();
         return;
+      }
+      if (pathname.startsWith('/supabase/rest/v1/web_sso_')) {
+        if (!service) throw new FixtureError(401, 'Clave de servicio requerida');
+        return await ssoTables(req, res, url);
       }
       const table = pathname.match(/^\/supabase\/rest\/v1\/([a-z_]+)$/)?.[1];
       if (method === 'GET' && table && Object.hasOwn(filterColumns, table)) {

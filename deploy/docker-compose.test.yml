@@ -15,7 +15,12 @@ services:
       NEXT_PUBLIC_SUPABASE_ANON_KEY: payalert-test-anon
       SUPABASE_SERVICE_ROLE_KEY: payalert-test-service
       NEXT_PUBLIC_APP_URL: http://127.0.0.1:13935
-      PAYALERT_WEB_SSO_ENABLED: "false"
+      # Mismo modo de ingreso que producción; el proveedor es el servicio supabase-test.
+      PAYALERT_WEB_SSO_ENABLED: "true"
+      PAYALERT_WEB_SSO_ORIGIN: http://127.0.0.1:13935
+      PAYALERT_WEB_SSO_PROVIDER_ORIGIN: http://127.0.0.1:13935
+      PAYALERT_WEB_SSO_CLIENT_ID: payalert-test
+      PAYALERT_WEB_SSO_CLIENT_SECRET: payalert-test-client
       TZ: UTC
     ports:
       - "127.0.0.1:13935:13935"

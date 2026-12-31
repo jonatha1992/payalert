@@ -12,12 +12,13 @@ export type WebSsoConfig = {
   clientSecret: string;
 };
 
-function origin(value: string | undefined, allowLoopback: boolean): URL | null {
+/** HTTPS only, except loopback, where traffic never leaves the host (the Tester Hub preview). */
+function origin(value: string | undefined): URL | null {
   if (!value || !URL.canParse(value)) return null;
   const url = new URL(value);
   if (value !== url.origin && value !== `${url.origin}/`) return null;
   if (url.protocol === 'https:') return url;
-  return allowLoopback && url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) ? url : null;
+  return url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) ? url : null;
 }
 
 export function webSsoEnabled(): boolean {
@@ -25,8 +26,8 @@ export function webSsoEnabled(): boolean {
 }
 
 export function webSsoConfig(): WebSsoConfig | null {
-  const app = origin(process.env.PAYALERT_WEB_SSO_ORIGIN, true);
-  const provider = origin(process.env.PAYALERT_WEB_SSO_PROVIDER_ORIGIN, false);
+  const app = origin(process.env.PAYALERT_WEB_SSO_ORIGIN);
+  const provider = origin(process.env.PAYALERT_WEB_SSO_PROVIDER_ORIGIN);
   const clientId = process.env.PAYALERT_WEB_SSO_CLIENT_ID;
   const clientSecret = process.env.PAYALERT_WEB_SSO_CLIENT_SECRET;
   if (!app || !provider || !clientId?.trim() || clientId.length > 100 || !clientSecret?.trim() || clientSecret.length > 200) return null;
