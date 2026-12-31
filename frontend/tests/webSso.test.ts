@@ -232,15 +232,29 @@ describe('optional web SSO', () => {
     expect(providerCalls()).toHaveLength(before);
   });
 
+  it('accepts a valid login when the provider needs longer than 4 seconds under load', async () => {
+    vi.useFakeTimers();
+    transport.mockImplementationOnce(async () => {
+      await new Promise(resolve => setTimeout(resolve, 6_000));
+      return Response.json(REMOTE_LOGIN);
+    });
+    const waiting = login(request());
+    await vi.advanceTimersByTimeAsync(6_000);
+    const response = await waiting;
+    expect(response.status).toBe(200);
+    expect(response.headers.get('set-cookie')).not.toBeNull();
+    expect(rows.size).toBe(1);
+  });
+
   it('caps the shared deadline even after the provider sent response headers', async () => {
     vi.useFakeTimers();
     const cancel = vi.fn();
     transport.mockImplementationOnce(async () => {
-      await new Promise(resolve => setTimeout(resolve, 3_000));
+      await new Promise(resolve => setTimeout(resolve, 9_000));
       return Response.json(REMOTE_LOGIN);
     }).mockResolvedValueOnce(new Response(new ReadableStream({ cancel }), { headers: { 'Content-Type': 'application/json' } }));
     const waiting = login(request());
-    await vi.advanceTimersByTimeAsync(4_000);
+    await vi.advanceTimersByTimeAsync(10_000);
     const response = await waiting;
     expect(response.status).toBe(503);
     expect(response.headers.get('set-cookie')).toBeNull();

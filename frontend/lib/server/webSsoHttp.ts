@@ -1,7 +1,8 @@
 import 'server-only';
 
 const MAX_JSON_BYTES = 16_384;
-const DEADLINE_MS = 4_000;
+// Login spends two scrypt checks plus DB writes on a shared host; under load 4 s rejected valid passwords.
+const DEADLINE_MS = 10_000;
 
 export type WebSsoConfig = {
   origin: string;
