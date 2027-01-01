@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Button, Text, View } from 'react-native';
-import { supabase } from '../src/auth';
+import { currentSession, sessionFetch } from '../src/auth';
 import { registerPushDevice, revokePushDevice, showTestNotification } from '../src/push/devices';
 
 const baseUrl = process.env.EXPO_PUBLIC_API_BASE_URL ?? '';
@@ -11,9 +11,9 @@ export default function NotificationsScreen() {
   const register = async () => {
     setBusy(true); setError(null);
     try {
-      const session = (await supabase.auth.getSession()).data.session;
+      const session = await currentSession();
       if (!session) throw new Error('La sesión expiró. Inicia sesión nuevamente.');
-      setToken(await registerPushDevice(session.access_token, baseUrl));
+      setToken(await registerPushDevice(session.token, baseUrl, sessionFetch));
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'No se pudo registrar el dispositivo.'); }
     finally { setBusy(false); }
   };
@@ -21,9 +21,9 @@ export default function NotificationsScreen() {
     if (!token) return;
     setBusy(true); setError(null);
     try {
-      const session = (await supabase.auth.getSession()).data.session;
+      const session = await currentSession();
       if (!session) throw new Error('La sesión expiró. Inicia sesión nuevamente.');
-      await revokePushDevice(token, session.access_token, baseUrl); setToken(null);
+      await revokePushDevice(token, session.token, baseUrl, sessionFetch); setToken(null);
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'No se pudo dar de baja el dispositivo.'); }
     finally { setBusy(false); }
   };

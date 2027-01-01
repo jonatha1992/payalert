@@ -19,7 +19,7 @@ const DEFAULT_PREFS: Omit<NotificationPreferences, 'userId' | 'businessId' | 'up
 
 async function getPrefsRow(scope: ResolvedScope): Promise<NotificationPreferences | null> {
   const { data, error } = await getServiceClient()
-    .from('user_notification_preferences')
+    .table('user_notification_preferences')
     .select('user_id, business_id, push_enabled, sound_enabled, email_enabled, updated_at')
     .eq('user_id', scope.userId)
     .eq('business_id', scope.businessId)
@@ -56,7 +56,7 @@ export async function updateNotificationPreferences(
   };
 
   const { error } = await getServiceClient()
-    .from('user_notification_preferences')
+    .table('user_notification_preferences')
     .upsert({
       user_id: prefs.userId,
       business_id: prefs.businessId,
@@ -68,7 +68,7 @@ export async function updateNotificationPreferences(
   if (error) throw error;
 
   // Audit log
-  await getServiceClient().from('audit_logs').insert({
+  await getServiceClient().table('audit_logs').insert({
     business_id: scope.businessId,
     user_id: scope.userId,
     action: 'NOTIFICATION_PREFS_UPDATED',

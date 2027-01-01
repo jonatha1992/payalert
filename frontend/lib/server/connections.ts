@@ -82,7 +82,7 @@ export async function listConnections(
   businessId: string,
 ): Promise<ConnectionView[]> {
   const { data, error } = await getServiceClient()
-    .from("payment_connections")
+    .table("payment_connections")
     .select(
       "id, provider, store_id, label, provider_account_id, status, webhook_secret_encrypted, last_sync_at, last_sync_source, last_error, created_at, store:stores(name)",
     )
@@ -143,7 +143,7 @@ export async function createConnection(
   const db = getServiceClient();
   if (input.storeId) {
     const { data: store } = await db
-      .from("stores")
+      .table("stores")
       .select("id")
       .eq("id", input.storeId)
       .eq("business_id", businessId)
@@ -153,7 +153,7 @@ export async function createConnection(
   }
 
   const { data, error } = await db
-    .from("payment_connections")
+    .table("payment_connections")
     .insert({
       business_id: businessId,
       store_id: input.storeId || null,
@@ -198,7 +198,7 @@ export async function disconnectConnection(
 ): Promise<void> {
   const db = getServiceClient();
   const { data: existing, error: lookupError } = await db
-    .from("payment_connections")
+    .table("payment_connections")
     .select("id, provider, credentials_encrypted")
     .eq("id", id)
     .eq("business_id", businessId)
@@ -206,7 +206,7 @@ export async function disconnectConnection(
   if (lookupError) throw lookupError;
   if (!existing) throw new ScopeError("Integración no encontrada", 403);
   const { data, error } = await db
-    .from("payment_connections")
+    .table("payment_connections")
     .update({
       status: "DISCONNECTED",
       // Credentials are destroyed on disconnect; the row stays for audit/history.
@@ -243,7 +243,7 @@ export async function checkConnectionHealth(
 }> {
   const db = getServiceClient();
   const { data: connection, error } = await db
-    .from("payment_connections")
+    .table("payment_connections")
     .select(
       "id, provider, provider_account_id, status, credentials_encrypted, webhook_secret_encrypted",
     )
@@ -288,7 +288,7 @@ export async function checkConnectionHealth(
           ).toISOString(),
         };
         const { error: saveError } = await db
-          .from("payment_connections")
+          .table("payment_connections")
           .update({
             credentials_encrypted: encryptSecret(
               JSON.stringify(nextCredentials),
@@ -307,7 +307,7 @@ export async function checkConnectionHealth(
       }
     } catch {
       const { error: statusError } = await db
-        .from("payment_connections")
+        .table("payment_connections")
         .update({
           status: "REAUTH_REQUIRED",
           last_error: "oauth_refresh_failed",
@@ -374,7 +374,7 @@ export async function checkConnectionHealth(
   const state = healthStatusForResult(check);
   const detail = state.lastError ? safeHealthDetail(check.detail) : null;
   const { error: updateError } = await db
-    .from("payment_connections")
+    .table("payment_connections")
     .update({
       status: state.status,
       last_sync_at: now,

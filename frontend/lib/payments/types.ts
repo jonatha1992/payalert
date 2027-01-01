@@ -1,7 +1,7 @@
 /**
  * Payment domain contracts (PRD sections 10-12, 17-18).
  * Everything under lib/payments is framework-free so it can be unit tested
- * without Next.js or a live Supabase instance.
+ * without Next.js or a live Postgres instance.
  */
 
 export type Provider = 'mercado_pago' | 'uala' | 'mock';

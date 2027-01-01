@@ -1,5 +1,7 @@
 # 07 — Redundancias y viabilidad
 
+Nota 31/12/2026: PayAlert ya no usa Supabase; ver BLUEPRINT.md.
+
 Reporte documental actualizado con evidencia del estado de dev; no se modificó código, scripts, migraciones ni documentos fuera de `docs/analisis/`. Archivo:línea se basa en lecturas/searches del árbol actual. La base de grafos disponible (`graphify-out/GRAPH_REPORT.md`) fue generada contra commit `4d0ac7c5`; puede estar desactualizada respecto al working tree. Se usa como orientación, no evidencia autoritativa.
 
 ## A. Redundancia de código

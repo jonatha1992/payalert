@@ -17,14 +17,14 @@ async function startInvite(request: NextRequest, context: RouteContext): Promise
     const db = getServiceClient();
     const tokenHash = createHash('sha256').update(token).digest('hex');
     const now = new Date().toISOString();
-    const { data: invite, error } = await db.from('connect_invites').select('id,client_app_id,expires_at,used_at,client_apps!inner(id,business_id,active)').eq('token_hash', tokenHash).maybeSingle();
+    const { data: invite, error } = await db.table('connect_invites').select('id,client_app_id,expires_at,used_at,client_apps!inner(id,business_id,active)').eq('token_hash', tokenHash).maybeSingle();
     if (error) throw error;
     const joinedApp = invite?.client_apps;
     const app = Array.isArray(joinedApp) ? joinedApp[0] as { id: string; business_id: string; active: boolean } | undefined : joinedApp as { id: string; business_id: string; active: boolean } | null | undefined;
     if (!invite || invite.used_at || invite.expires_at <= now || !app?.active || app.id !== invite.client_app_id) return invalidInvite();
     const nonce = newOAuthNonce();
     const state = createOAuthState({ tenantId: app.business_id, userId: `invite:${invite.id}`, nonce, issuedAt: Math.floor(Date.now() / 1000) });
-    const { error: insertError } = await db.from('mp_oauth_states').insert({ state_hash: digestOAuthState(state), business_id: app.business_id, user_id: null, invite_id: invite.id, nonce_hash: digestOAuthState(nonce), expires_at: new Date(Date.now() + 600_000).toISOString() });
+    const { error: insertError } = await db.table('mp_oauth_states').insert({ state_hash: digestOAuthState(state), business_id: app.business_id, user_id: null, invite_id: invite.id, nonce_hash: digestOAuthState(nonce), expires_at: new Date(Date.now() + 600_000).toISOString() });
     if (insertError) throw insertError;
     return NextResponse.redirect(authorizationUrl(config, state));
   } catch (error) {

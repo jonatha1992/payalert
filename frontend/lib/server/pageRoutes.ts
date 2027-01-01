@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DataStore } from '@/lib/server/dataStore';
 import { NextResponse, type NextRequest } from 'next/server';
 import { requireRole, ScopeError, type Role, type SessionProfile } from './scope';
 import { getServiceClient, getSessionProfile, scopeErrorResponse } from './session';
@@ -9,7 +9,7 @@ export async function pageRoute(
   request: NextRequest,
   roles: Role[],
   message: string,
-  run: (db: SupabaseClient, profile: SessionProfile) => Promise<unknown>,
+  run: (db: DataStore, profile: SessionProfile) => Promise<unknown>,
 ) {
   try {
     const profile = requireRole(await getSessionProfile(request), roles);

@@ -1,30 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { testDatabase, uuid } from '../database';
+import * as schema from '@/db/schema';
 import type { CorreoCentralClient } from '@/lib/server/correoCentral';
 import { sendPaymentEmailToBusiness } from '@/lib/server/emailNotifications';
 
-function mockDb(users: unknown[], prefs: unknown[]): SupabaseClient {
-  return {
-    from: (table: string) => {
-      if (table === 'users') {
-        return {
-          select: () => ({
-            eq: async () => ({ data: users, error: null }),
-          }),
-        };
-      }
-      if (table === 'user_notification_preferences') {
-        return {
-          select: () => ({
-            eq: () => ({
-              in: async () => ({ data: prefs, error: null }),
-            }),
-          }),
-        };
-      }
-      throw new Error(`unexpected table ${table}`);
-    },
-  } as unknown as SupabaseClient;
+async function recipients(users: (typeof schema.users.$inferInsert)[], prefs: { user_id: string; email_enabled: boolean }[]) {
+  const { db, store } = await testDatabase()
+  await db.insert(schema.businesses).values({ id: uuid(1), name: 'A' })
+  await db.insert(schema.stores).values([uuid(2), uuid(3)].map(id => ({ id, business_id: uuid(1), name: id })))
+  await db.insert(schema.users).values(users.map(row => ({ ...row, business_id: uuid(1) })))
+  await db.insert(schema.user_notification_preferences).values(prefs.map(row => ({ ...row, business_id: uuid(1) })))
+  return store
 }
 
 describe('sendPaymentEmailToBusiness', () => {
@@ -41,36 +27,35 @@ describe('sendPaymentEmailToBusiness', () => {
       isConfigured: () => false,
       send: vi.fn(),
     };
-    const fromSpy = vi.fn();
-    const db = { from: fromSpy } as unknown as SupabaseClient;
+    const { store: db, queries } = await testDatabase();
 
-    const result = await sendPaymentEmailToBusiness({ businessId: 'biz-1' }, notification, { db, client });
+    const result = await sendPaymentEmailToBusiness({ businessId: '00000000-0000-4000-8000-000000000001' }, notification, { db, client });
 
     expect(result).toEqual({ sent: 0, failed: 0, total: 0 });
-    expect(fromSpy).not.toHaveBeenCalled();
+    expect(queries).toHaveLength(0);
     expect(client.send).not.toHaveBeenCalled();
-  });
+  }, 30000);
 
   it('sends only to scoped users who opted into email_enabled', async () => {
     const send = vi.fn().mockResolvedValue({ ok: true, id: 're_1', from: 'PayAlert <avisos@tecnofusion.dev>', status: 'sent', replayed: false });
     const client: CorreoCentralClient = { isConfigured: () => true, send };
-    const db = mockDb(
+    const db = await recipients(
       [
-        { id: 'u-owner', email: 'owner@ejemplo.com', role: 'owner', assigned_store_id: null },
-        { id: 'u-store-a', email: 'a@ejemplo.com', role: 'employee', assigned_store_id: 'store-a' },
-        { id: 'u-store-b', email: 'b@ejemplo.com', role: 'employee', assigned_store_id: 'store-b' },
-        { id: 'u-optout', email: 'off@ejemplo.com', role: 'owner', assigned_store_id: null },
+        { id: '00000000-0000-4000-8000-000000000004', email: 'owner@ejemplo.com', role: 'owner', assigned_store_id: null },
+        { id: '00000000-0000-4000-8000-000000000005', email: 'a@ejemplo.com', role: 'employee', assigned_store_id: '00000000-0000-4000-8000-000000000002' },
+        { id: '00000000-0000-4000-8000-000000000006', email: 'b@ejemplo.com', role: 'employee', assigned_store_id: '00000000-0000-4000-8000-000000000003' },
+        { id: '00000000-0000-4000-8000-000000000007', email: 'off@ejemplo.com', role: 'owner', assigned_store_id: null },
       ],
       [
-        { user_id: 'u-owner', email_enabled: true },
-        { user_id: 'u-store-a', email_enabled: true },
-        { user_id: 'u-store-b', email_enabled: true },
-        { user_id: 'u-optout', email_enabled: false },
+        { user_id: '00000000-0000-4000-8000-000000000004', email_enabled: true },
+        { user_id: '00000000-0000-4000-8000-000000000005', email_enabled: true },
+        { user_id: '00000000-0000-4000-8000-000000000006', email_enabled: true },
+        { user_id: '00000000-0000-4000-8000-000000000007', email_enabled: false },
       ],
     );
 
     const result = await sendPaymentEmailToBusiness(
-      { businessId: 'biz-1', storeId: 'store-a' },
+      { businessId: '00000000-0000-4000-8000-000000000001', storeId: '00000000-0000-4000-8000-000000000002' },
       notification,
       { db, client, appUrl: 'https://payalert.tecnofusion.dev' },
     );
@@ -79,27 +64,27 @@ describe('sendPaymentEmailToBusiness', () => {
     expect(send).toHaveBeenCalledTimes(2);
     expect(send).toHaveBeenCalledWith(expect.objectContaining({
       to: 'owner@ejemplo.com',
-      idempotencyKey: 'payment-tx-123-u-owner',
+      idempotencyKey: 'payment-tx-123-00000000-0000-4000-8000-000000000004',
     }));
     expect(send).toHaveBeenCalledWith(expect.objectContaining({
       to: 'a@ejemplo.com',
-      idempotencyKey: 'payment-tx-123-u-store-a',
+      idempotencyKey: 'payment-tx-123-00000000-0000-4000-8000-000000000005',
     }));
     const firstPayload = send.mock.calls[0][0];
     expect(firstPayload.subject).toContain('ARS');
     expect(firstPayload.text).toContain('Mercado Pago');
     expect(firstPayload.html).toContain('https://payalert.tecnofusion.dev/dashboard/terminal');
-  });
+  }, 30000);
 
   it('counts failed deliveries without throwing', async () => {
     const send = vi.fn().mockResolvedValue({ ok: false, reason: 'http_error', status: 502 });
     const client: CorreoCentralClient = { isConfigured: () => true, send };
-    const db = mockDb(
-      [{ id: 'u-1', email: 'owner@ejemplo.com', role: 'owner', assigned_store_id: null }],
-      [{ user_id: 'u-1', email_enabled: true }],
+    const db = await recipients(
+      [{ id: '00000000-0000-4000-8000-000000000008', email: 'owner@ejemplo.com', role: 'owner', assigned_store_id: null }],
+      [{ user_id: '00000000-0000-4000-8000-000000000008', email_enabled: true }],
     );
 
-    const result = await sendPaymentEmailToBusiness({ businessId: 'biz-1' }, notification, { db, client });
+    const result = await sendPaymentEmailToBusiness({ businessId: '00000000-0000-4000-8000-000000000001' }, notification, { db, client });
 
     expect(result).toEqual({ sent: 0, failed: 1, total: 1 });
   });

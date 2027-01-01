@@ -1,5 +1,7 @@
 # 00 — Descripción global
 
+Nota 31/12/2026: PayAlert ya no usa Supabase; ver BLUEPRINT.md.
+
 ## Propósito y problema
 
 PayAlert es una aplicación web para que un negocio consulte movimientos y controle en caja los pagos que notifican sus cuentas de cobro conectadas. Busca reducir la demora e incertidumbre entre recibir un pago en el proveedor y verlo en el flujo de trabajo del comercio. La implementación observada es Next.js App Router sobre Supabase, con PWA, APIs de servidor y conectores de Mercado Pago/Ualá; no se afirma cobertura universal de transferencias bancarias. La evolución “PayWatch” es una alternativa de arquitectura bajo decisión, no un producto ya reescrito (véase `docs/adr/ADR-001-payalert-vs-paywatch.md`).

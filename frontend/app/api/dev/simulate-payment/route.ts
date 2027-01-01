@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
     const status = STATUSES.includes(body.status as MovementStatus) ? (body.status as MovementStatus) : 'CONFIRMED';
 
     const { data: connection } = await getServiceClient()
-      .from('payment_connections')
+      .table('payment_connections')
       .select('id')
       .eq('business_id', businessId)
       .eq('provider', 'mock')

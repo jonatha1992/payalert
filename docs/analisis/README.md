@@ -1,5 +1,7 @@
 # Análisis funcional de PayAlert → PayWatch
 
+Nota 31/12/2026: PayAlert ya no usa Supabase; ver BLUEPRINT.md.
+
 **Estado del documento:** Borrador basado en fuentes del repositorio/código y tickets disponibles. No aprobado por Producto. La propuesta PayAlert vs PayWatch del ADR continúa pendiente de aprobación.
 
 ## Orden de lectura

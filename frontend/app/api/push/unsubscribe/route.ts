@@ -1,10 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import { getServiceClient } from '@/lib/server/db';
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 
-const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
 // POST /api/push/unsubscribe - Eliminar suscripción de push
 export async function POST(request: NextRequest) {
@@ -19,8 +16,8 @@ export async function POST(request: NextRequest) {
     }
 
     // Eliminar suscripción de la base de datos
-    const { error } = await supabase
-      .from('push_subscriptions')
+    const { error } = await getServiceClient()
+      .table('push_subscriptions')
       .delete()
       .eq('endpoint', endpoint);
 

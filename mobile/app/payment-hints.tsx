@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button, ScrollView, Text, View, AppState } from 'react-native';
-import { supabase } from '../src/auth';
+import { currentSession } from '../src/auth';
 import { filterNotification, type NativeNotification } from '../src/notifications/filter';
 import { notificationEvents, notificationListener, drainNativeQueue } from '../src/notifications/native';
 import { notificationHistory, paymentHintQueue } from '../src/notifications/client';
@@ -16,7 +16,7 @@ export default function PaymentHintsScreen() {
       const hint = filterNotification(notice);
       if (hint) await paymentHintQueue.enqueue(hint);
     }
-    if ((await supabase.auth.getSession()).data.session) await paymentHintQueue.flush();
+    if (await currentSession()) await paymentHintQueue.flush();
     setHistory(await notificationHistory());
   }, []);
   useEffect(() => {

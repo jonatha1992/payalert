@@ -1,27 +1,25 @@
 # PAY-20 — Plan de app móvil
 
-**Estado:** F1 completado el 2026-10-16: app Expo SDK 58 Android en `mobile/`, login Supabase con SecureStore, API tipada con Bearer y pantallas Inicio/Notificaciones; pruebas API/push y bundle Android verificados. No hay selector empresarial: `users.business_id` es único por usuario. Distribución actual: APK development/preview instalada directamente vía EAS Build o build local; publicación en tienda es fase futura, no ahora. `com.tecnofusion.payalert` es inferido y requiere confirmar titularidad antes de publicar. Expo version: `58.0.12`; no verificado en teléfono físico. Commits: `399cb907a25bff6f26a94e2bf4e48db9ec975a80` (app) y `c8592038ed5b8abc32c1ffe53b6235b662212244` (plan).
+**Estado:** F1 completado el 2026-10-16: app Expo SDK 58 Android en `mobile/`, login por SSO de Control Apps con SecureStore, API tipada con Bearer y pantallas Inicio/Notificaciones; pruebas API/push y bundle Android verificados. No hay selector empresarial: `users.business_id` es único por usuario. Distribución actual: APK development/preview instalada directamente vía EAS Build o build local; publicación en tienda es fase futura, no ahora. `com.tecnofusion.payalert` es inferido y requiere confirmar titularidad antes de publicar. Expo version: `58.0.12`; no verificado en teléfono físico. Commits: `399cb907a25bff6f26a94e2bf4e48db9ec975a80` (app) y `c8592038ed5b8abc32c1ffe53b6235b662212244` (plan).
 
 
 ## 1. Objetivo y alcance
 
 Crear una app Android con React Native y Expo para iniciar sesión, consultar feed/búsqueda/detalle de movimientos, gestionar cobros esperados y revisar matches, recibir push nativo, y administrar perfil, preferencias y configuración. La web sigue siendo un producto soportado; la app móvil no la reemplaza. La publicación en tienda es fase futura, no ahora; la distribución actual se limita a APK de desarrollo/preview instalado directamente en teléfonos Android.
 
-El cliente consume los contratos HTTP existentes cuando sean compatibles. La autorización, el alcance de tenant/sucursal y toda operación financiera siguen en el servidor. La aplicación no accede con credenciales privilegiadas a Supabase.
+El cliente consume los contratos HTTP existentes cuando sean compatibles. La autorización, el alcance de tenant/sucursal y toda operación financiera siguen en el servidor. La aplicación no accede directamente a la base.
 
 ## 2. Arquitectura: monorepo
 
 **Recomendación: `mobile/` dentro de este repositorio**. No conviene un repositorio separado: web y móvil comparten backend, modelo, nombres de campos y evolución de contratos; mantenerlos juntos facilita cambios coordinados y reduce tipos duplicados y drift. No compartir componentes web con React Native ni importar módulos server-only al bundle móvil.
 
-Expo Router para navegación/deep links; `@supabase/supabase-js` para Auth en React Native, con almacenamiento seguro apropiado para sesión (SecureStore o adaptador documentado por Supabase). La app llama las rutas Next.js por HTTPS; `EXPO_PUBLIC_*` solo puede contener valores públicos, nunca service-role ni secretos. Extraer tipos/DTOs puros y validadores de contratos —no la implementación Next, DB ni dominio de pagos— al paquete compartido. Evolucionar rutas con compatibilidad y pruebas de contrato.
+Expo Router para navegación/deep links; Sesión propia guardada en SecureStore. La app llama las rutas Next.js por HTTPS; `EXPO_PUBLIC_*` solo puede contener valores públicos, nunca secretos. Extraer tipos/DTOs puros y validadores de contratos —no la implementación Next, DB ni dominio de pagos— al paquete compartido. Evolucionar rutas con compatibilidad y pruebas de contrato.
 
 ## 3. Autenticación móvil, empresa y RBAC
 
-**Hallazgo:** `frontend/lib/server/session.ts` construye `createServerClient` de `@supabase/ssr` leyendo exclusivamente cookies de `NextRequest`; `getSessionProfile()` llama `supabase.auth.getUser()` y resuelve el usuario/rol/empresa/sucursal desde `users`. El hook web llama `/api/push/subscribe` con `fetch` same-origin sin bearer explícito. Por lo tanto, la app nativa no puede autenticarse contra las rutas actuales enviando solo el JWT: necesita cookie compatible o el cambio mínimo siguiente.
+La app inicia sesión con la cuenta de Control Apps en `POST /api/mobile/session` y recibe un token propio, que guarda en SecureStore y envía como `Authorization: Bearer`. `DELETE /api/mobile/session` lo revoca. El servidor solo acepta el Bearer en las rutas listadas en `frontend/lib/server/session.ts`; una ruta móvil nueva debe agregarse allí.
 
-**F0 requerido:** ampliar el resolvedor de sesión para aceptar `Authorization: Bearer <access_token>` de Supabase Auth además de la cookie web; validar el token con Supabase Auth (no decodificarlo sin verificar), resolver luego el mismo perfil en servidor y ejecutar el mismo `requirePermission` + `resolveScope`. Respuestas no autenticadas 401, sin ampliar permisos. No aceptar `businessId`/`storeId` enviados por el cliente como autoridad. El cliente obtiene y refresca su sesión mediante Supabase Auth, almacena tokens con almacenamiento seguro y adjunta el access token a cada request a la API. **Nunca usar `SUPABASE_SERVICE_ROLE_KEY` en móvil.** Alternativa de token exchange/cookies móviles no es necesaria si se implementa este bearer.
-
-El esquema actual del perfil expone un solo `business_id` por usuario; memberships multiempresa no forman parte del modelo disponible para esta fase, por lo que F1 no muestra selector. La sucursal asignada limita el alcance de empleados. Cada ruta debe volver a aplicar `resolveScope`, comprobar pertenencia de sucursal y permisos de `rbac.ts`; el cliente no reemplaza RBAC. Confirmar en PAY-17 la matriz efectiva: `admin` se mapea a manager, hoy con permisos equivalentes a owner en la matriz; support figura en RBAC pero no en el tipo de sesión legacy.
+Cada usuario tiene un solo `business_id`, por lo que no hay selector de empresa. La sucursal asignada limita al empleado. Cada ruta aplica `resolveScope` y los permisos de `rbac.ts`; el cliente no reemplaza RBAC ni envía el negocio como autoridad.
 
 ## 4. Notificaciones nativas
 
@@ -39,7 +37,7 @@ Estimación relativa: **S** acotado; **M** varias capas; **L** integración/migr
 
 | Fase | Alcance | Criterio de aceptación | Esfuerzo |
 |---|---|---|---|
-| **F0 — Prerequisitos backend** | Bearer Supabase en resolvedor de sesión; tabla/índices y endpoints de dispositivos; sender Expo junto al canal web; preferencias respetadas por ambos; payload mínimo; pruebas de auth/tenant/RBAC, registro/baja, preferencias, fanout y tokens inválidos. | JWT válido permite lo mismo que cookie según RBAC; expirado/inválido da 401; tenant/sucursal cruzados dan 403; web no regresa; Expo recibe por mismo evento y usuarios con `push_enabled=false` no reciben en ningún canal; token revocado/no registrado se deja de usar. | **L** |
+| **F0 — Prerequisitos backend** | Sesión Bearer en el resolvedor; tabla/índices y endpoints de dispositivos; sender Expo junto al canal web; preferencias respetadas por ambos; payload mínimo; pruebas de auth/tenant/RBAC, registro/baja, preferencias, fanout y tokens inválidos. | JWT válido permite lo mismo que cookie según RBAC; expirado/inválido da 401; tenant/sucursal cruzados dan 403; web no regresa; Expo recibe por mismo evento y usuarios con `push_enabled=false` no reciben en ningún canal; token revocado/no registrado se deja de usar. | **L** |
 | **F1 — Esqueleto Expo Android** | `mobile/`, Expo Router, login/logout, sesión segura, cliente API bearer, registro/baja de token y notificación local de prueba; APK development/preview distribuible directamente por EAS, sin tienda. | Bundle Android, typecheck y tests automatizados; teléfono real requerido para confirmar login/push. Un usuario corresponde a un `business_id`, no hay selector. | **M** |
 | **F2 — Movimientos** | Feed paginado, búsqueda/filtros existentes, detalle de movimiento. | Datos/orden/filtros coinciden con contratos web/API; paginación estable; acceso cross-tenant/sucursal negado por servidor; estados de carga/error/vacío probados. | **M** |
 | **F3 — Cobro esperado y caja** | Crear/listar/consultar cobro esperado; mostrar candidatos; resolver/descartar match según permisos. | Crear y resolver invocan rutas existentes; cliente no realiza matching; conflictos/duplicados y permisos denegados se manejan sin asignaciones dobles; escritura auditable server-side. | **L** |
@@ -65,7 +63,7 @@ Estimación relativa: **S** acotado; **M** varias capas; **L** integración/migr
 - **Publicación en tienda (fase futura, no ahora):** no es requisito para el APK preview de instalación directa; revisar cuentas, privacidad y políticas cuando se apruebe esa fase.
 
 - **Privacidad financiera:** push aparece en pantalla bloqueada y puede duplicarse o demorarse; usar texto genérico, no PII ni importes, y tratar aviso como señal para volver a consultar API autenticada.
-- **Auth/RBAC:** bearer amplía superficie de API; validar firma/expiración con Auth, rate-limit, no registrar tokens, y cubrir cada ruta; no confiar en selector de empresa de UI.
+- **Auth/RBAC:** bearer amplía superficie de API; validar expiración y sesión remota, rate-limit, no registrar tokens, y cubrir cada ruta; no confiar en selector de empresa de UI.
 - **Doble mantenimiento y contratos:** mantener tipos/DTOs compartidos y pruebas de contrato; no compartir lógica server-only ni crear endpoints móviles paralelos sin necesidad.
 - **Entrega no garantizada:** Expo/FCM son best-effort; diseñar feed como fuente de verdad y reintentos/limpieza por recibos, sin prometer entrega push instantánea.
 
@@ -82,9 +80,7 @@ Fuentes oficiales consultadas el **2026-10-16** (fecha de consulta; los precios/
 
 - Expo Push Service, tickets/recibos y errores `DeviceNotRegistered`: <https://docs.expo.dev/push-notifications/sending-notifications/>. Expo informa best-effort, no SLA; `ok` del ticket significa aceptado por Expo, no recibido por el usuario.
 - Expo Router y deep links: <https://docs.expo.dev/router/introduction/> y <https://docs.expo.dev/router/basics/core-concepts/>.
-- Supabase React Native/Expo: <https://supabase.com/docs/guides/getting-started/quickstarts/expo-react-native>; SecureStore: <https://docs.expo.dev/versions/latest/sdk/securestore/>. Supabase recomienda storage seguro para sesión/tokens; el adaptador concreto se debe validar con tamaño/refresh del SDK elegido.
-- Supabase JWT, sesiones y SSR cookies: <https://supabase.com/docs/guides/auth/jwts>, <https://supabase.com/docs/guides/auth/sessions>, <https://supabase.com/docs/guides/auth/server-side/nextjs>. Supabase admite JWT de usuario como `Authorization: Bearer`; el repo hoy resuelve por cookies, de ahí el cambio mínimo F0.
 - EAS Build/Submit e internal distribution/: <https://docs.expo.dev/build/introduction/>, <https://docs.expo.dev/build/internal-distribution/> y <https://docs.expo.dev/submit/introduction/>.
 - Google Play Console: <https://support.google.com/googleplay/android-developer/answer/4536273>. Publicación en tienda es fase futura, no ahora; confirmar costo/requisitos vigentes al aprobarla.
 
-**No confirmado:** si PayAlert ya tiene proyecto EAS/Firebase, dominio de publicación o presupuesto; si el backend desplegado y el proyecto Supabase tienen membresías multiempresa activas; configuración vigente de autenticación/keys del proyecto. No se incluyen valores de secretos.
+**No confirmado:** si PayAlert ya tiene proyecto EAS/Firebase, dominio de publicación o presupuesto; No se incluyen valores de secretos.

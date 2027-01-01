@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
 
   let connected = false;
   if (app.connection_id) {
-    const { data, error } = await getServiceClient().from('payment_connections').select('status')
+    const { data, error } = await getServiceClient().table('payment_connections').select('status')
       .eq('id', app.connection_id).eq('business_id', app.business_id).maybeSingle();
     if (error) throw error;
     connected = data?.status === 'CONNECTED';

@@ -1,5 +1,5 @@
-// Server-only module: Supabase implementation of PaymentsRepository.
-import type { SupabaseClient } from '@supabase/supabase-js';
+// Server-only module: Postgres implementation of PaymentsRepository.
+import type { DataStore } from '@/lib/server/dataStore';
 import type { ExpectedPaymentMatch, MatchScope, PaymentAuditEntry, PaymentsRepository, StatusTransitionPolicy, WebhookLogEntry } from '@/lib/payments/ingest';
 import type { MatchingExpectedPayment } from '@/lib/payments/matching';
 import { decryptSecret } from '@/lib/payments/secretBox';
@@ -111,9 +111,9 @@ const LOG_STATUS: Record<WebhookLogEntry['status'], string> = {
   failed: 'failed',
 };
 
-export class SupabasePaymentsRepository implements PaymentsRepository {
-  db: SupabaseClient;
-  constructor(db: SupabaseClient) { this.db = db; }
+export class PostgresPaymentsRepository implements PaymentsRepository {
+  db: DataStore;
+  constructor(db: DataStore) { this.db = db; }
 
   private async activeConnection(query: PromiseLike<{ data: ConnectionRow | null; error: unknown }>) {
     const { data, error } = await query;
@@ -124,14 +124,14 @@ export class SupabasePaymentsRepository implements PaymentsRepository {
 
   findConnectionById(id: string) {
     return this.activeConnection(
-      this.db.from('payment_connections').select(CONNECTION_COLUMNS).eq('id', id).maybeSingle<ConnectionRow>(),
+      this.db.table('payment_connections').select(CONNECTION_COLUMNS).eq('id', id).maybeSingle<ConnectionRow>(),
     );
   }
 
   findConnectionByProviderAccount(provider: Provider, providerAccountId: string) {
     return this.activeConnection(
       this.db
-        .from('payment_connections')
+        .table('payment_connections')
         .select(CONNECTION_COLUMNS)
         .eq('provider', provider)
         .eq('provider_account_id', providerAccountId)
@@ -142,7 +142,7 @@ export class SupabasePaymentsRepository implements PaymentsRepository {
 
   async findConnectionByOrder(provider: Provider, providerOrderId: string) {
     const { data, error } = await this.db
-      .from('expected_payments')
+      .table('expected_payments')
       .select('connection_id, business_id')
       .eq('provider', provider)
       .eq('provider_order_id', providerOrderId)
@@ -182,7 +182,7 @@ export class SupabasePaymentsRepository implements PaymentsRepository {
 
     // 1. Insert-if-absent. ON CONFLICT DO NOTHING on (provider, external_id) makes retries idempotent.
     const inserted = await this.db
-      .from('transactions')
+      .table('transactions')
       .upsert({ ...row, created_at: now }, { onConflict: 'provider,external_id', ignoreDuplicates: true })
       .select('id');
     if (inserted.error) throw inserted.error;
@@ -193,7 +193,7 @@ export class SupabasePaymentsRepository implements PaymentsRepository {
     // 2. Existing row: compare-and-swap on provider_status so concurrent deliveries cannot regress it.
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const { data: existing, error } = await this.db
-        .from('transactions')
+        .table('transactions')
         .select('id, business_id, provider_status')
         .eq('provider', tx.provider)
         .eq('external_id', tx.externalId)
@@ -208,7 +208,7 @@ export class SupabasePaymentsRepository implements PaymentsRepository {
       }
 
       let update = this.db
-        .from('transactions')
+        .table('transactions')
         .update({
           status: row.status,
           provider_status: row.provider_status,
@@ -236,7 +236,7 @@ export class SupabasePaymentsRepository implements PaymentsRepository {
     // A short page may be the PostgREST row cap, so stop only on an empty page.
     for (;;) {
       let query = this.db
-        .from('expected_payments')
+        .table('expected_payments')
         .select('id, business_id, store_id, amount, currency, reference, status, created_at, expires_at, provider')
         .eq('business_id', businessId)
         .eq('status', 'WAITING')
@@ -255,7 +255,7 @@ export class SupabasePaymentsRepository implements PaymentsRepository {
   async persistExpectedPaymentMatch(scope: MatchScope, match: ExpectedPaymentMatch): Promise<void> {
     if (match.status === 'MANUAL_REVIEW') {
       if (!match.candidates.length) return;
-      const { error } = await this.db.rpc('review_expected_payment_matches', {
+      const { error } = await this.db.reviewMatches({
         p_business_id: scope.businessId,
         p_store_id: scope.storeId,
         p_transaction_id: scope.id,
@@ -274,26 +274,28 @@ export class SupabasePaymentsRepository implements PaymentsRepository {
       return;
     }
 
-    let update = this.db.from('expected_payments')
-      .update({ status: 'MATCHED', matched_transaction_id: scope.id, matched_at: new Date().toISOString(),
-        match_score: null, match_candidates: [] })
-      .eq('id', match.id)
-      .eq('business_id', scope.businessId)
-      .eq('status', 'WAITING');
-    if (scope.storeId !== null) update = update.eq('store_id', scope.storeId);
-    const { data, error } = await update.select('id');
-    if (error) throw error;
-    if (!data?.length) return;
-
-    const link = await this.db.from('transactions')
-      .update({ expected_payment_id: match.id })
-      .eq('id', scope.id)
-      .eq('business_id', scope.businessId);
-    if (link.error) throw link.error;
+    await this.db.transaction(async db => {
+      let update = db.table('expected_payments')
+        .update({ status: 'MATCHED', matched_transaction_id: scope.id, matched_at: new Date().toISOString(),
+          match_score: null, match_candidates: [] })
+        .eq('id', match.id)
+        .eq('business_id', scope.businessId)
+        .eq('status', 'WAITING');
+      if (scope.storeId !== null) update = update.eq('store_id', scope.storeId);
+      const { data, error } = await update.select('id');
+      if (error) throw error;
+      if (!data?.length) return;
+  
+      const link = await db.table('transactions')
+        .update({ expected_payment_id: match.id })
+        .eq('id', scope.id)
+        .eq('business_id', scope.businessId);
+      if (link.error) throw link.error;
+    });
   }
 
   async logWebhook(entry: WebhookLogEntry): Promise<void> {
-    const { error } = await this.db.from('webhook_logs').insert({
+    const { error } = await this.db.table('webhook_logs').insert({
       provider: entry.provider,
       status: LOG_STATUS[entry.status],
       event_type: entry.status,
@@ -313,7 +315,7 @@ export class SupabasePaymentsRepository implements PaymentsRepository {
   }
 
   async audit(entry: PaymentAuditEntry): Promise<void> {
-    const { error } = await this.db.from('audit_logs').insert({
+    const { error } = await this.db.table('audit_logs').insert({
       business_id: entry.businessId,
       action: entry.action,
       entity_type: 'transaction',

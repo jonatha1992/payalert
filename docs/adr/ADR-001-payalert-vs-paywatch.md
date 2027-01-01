@@ -1,5 +1,7 @@
 # ADR-001: Evolución de PayAlert frente a PayWatch
 
+Nota 31/12/2026: PayAlert ya no usa Supabase; ver BLUEPRINT.md.
+
 - Estado: **Propuesta** (requiere aprobación explícita del dueño)
 - Fecha: 2026-10-15
 - Alcance: dirección de arquitectura; no autoriza una reescritura ni una migración.

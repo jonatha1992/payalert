@@ -1,20 +1,47 @@
 name: payalert
 services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    environment:
+      POSTGRES_USER: payalert
+      POSTGRES_DB: payalert
+      POSTGRES_PASSWORD: ${PAYALERT_DB_PASSWORD:?Falta PAYALERT_DB_PASSWORD}
+    volumes:
+      - payalert-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U payalert -d payalert"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  migrate:
+    build:
+      context: ../frontend
+      target: migrate
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Falta DATABASE_URL}
+    command: ["npm", "run", "db:migrate"]
   payalert:
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     build:
       context: ../frontend
       args:
-        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
-        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
         NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
         NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${NEXT_PUBLIC_VAPID_PUBLIC_KEY}
         NEXT_PUBLIC_MP_OAUTH_ENABLED: ${NEXT_PUBLIC_MP_OAUTH_ENABLED:-}
-        NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
         NEXT_PUBLIC_APP_VERSION: ${GIT_SHA:-}
     container_name: payalert-app
     restart: unless-stopped
     env_file: .env.prod
     environment:
+      DATABASE_URL: ${DATABASE_URL:?Falta DATABASE_URL}
       NODE_ENV: production
       TZ: UTC
     labels:
@@ -43,3 +70,6 @@ services:
 networks:
   edge:
     external: true
+
+volumes:
+  payalert-data:

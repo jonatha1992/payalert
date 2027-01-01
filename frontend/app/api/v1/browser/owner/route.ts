@@ -36,7 +36,7 @@ async function authorize(request: NextRequest, slug: unknown): Promise<OwnerAuth
  return { app, origin, email: identity.email.toLowerCase() };
 }
 async function audit(request: NextRequest, app: Pick<ClientApp, 'id' | 'business_id'>, email: string, action: string, extra: Record<string,unknown>) {
- try { await getServiceClient().from('audit_logs').insert({ action, entity_type:'client_app', entity_id:app.id, business_id:app.business_id, user_id:null, new_data:{email:masked(email),...extra}, ip_address:request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()??null, user_agent:request.headers.get('user-agent') }); } catch(error) { console.error('[browser/owner] audit insert failed',error); }
+ try { await getServiceClient().table('audit_logs').insert({ action, entity_type:'client_app', entity_id:app.id, business_id:app.business_id, user_id:null, new_data:{email:masked(email),...extra}, ip_address:request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()??null, user_agent:request.headers.get('user-agent') }); } catch(error) { console.error('[browser/owner] audit insert failed',error); }
 }
 export async function GET(request: NextRequest) {
  const result=await authorize(request,new URL(request.url).searchParams.get('app')); if('response' in result) return result.response;
@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
  let connection: OwnerConnection | null = null;
  if(app.connection_id) {
   try {
-   const {data,error}=await getServiceClient().from('payment_connections').select('id,provider_account_id,created_at,credentials_encrypted').eq('id',app.connection_id).maybeSingle();
+   const {data,error}=await getServiceClient().table('payment_connections').select('id,provider_account_id,created_at,credentials_encrypted').eq('id',app.connection_id).maybeSingle();
    if(!error&&data) { const creds=JSON.parse(decryptSecret(data.credentials_encrypted)) as {access_token?:string}; const token=creds.access_token?.trim(); let nickname=null,name=null,email=null;
     if(token) { const r=await fetch('https://api.mercadopago.com/users/me',{headers:{Authorization:`Bearer ${token}`}}); if(r.ok) { const u=await r.json() as ProviderProfile; nickname=typeof u.nickname==='string'?u.nickname:null; name=[u.first_name,u.last_name].filter((v)=>typeof v==='string'&&v).join(' ')||null; email=typeof u.email==='string'?u.email:null; } }
     connection={account_id:data.provider_account_id??null,nickname,name,email,connected_at:data.created_at??null};
@@ -63,7 +63,7 @@ export async function PATCH(request: NextRequest) {
  const result=await authorize(request,body.app); if('response' in result)return result.response;
  const {app,origin,email}=result; const owners=normalizeOwners(body.owners); if(!owners)return fail('invalid_owners',400,origin);
  if(!owners.includes(email))return fail('cannot_remove_self',400,origin);
- const old=app.owner_emails??[]; const {error}=await getServiceClient().from('client_apps').update({owner_emails:owners}).eq('id',app.id);
+ const old=app.owner_emails??[]; const {error}=await getServiceClient().table('client_apps').update({owner_emails:owners}).eq('id',app.id);
  if(error)return fail('db_error',500,origin);
  await audit(request,app,email,'browser_owners_update',{old_owners:old.map(masked),new_owners:owners.map(masked)});
  return NextResponse.json({owners},{headers:methods(origin)});
@@ -72,7 +72,7 @@ export async function POST(request: NextRequest) {
  let body: OwnerRequest; try{body=await request.json()}catch{return fail('invalid_body',400,request.headers.get('origin'))}
  const result=await authorize(request,body.app); if('response' in result)return result.response;
  const {app,origin,email}=result; if(body.action!=='disconnect')return fail('invalid_action',400,origin);
- const {error}=await getServiceClient().from('client_apps').update({connection_id:null}).eq('id',app.id); if(error)return fail('db_error',500,origin);
+ const {error}=await getServiceClient().table('client_apps').update({connection_id:null}).eq('id',app.id); if(error)return fail('db_error',500,origin);
  await audit(request,app,email,'browser_disconnect',{connection_id:app.connection_id});
  return NextResponse.json({connected:false},{headers:methods(origin)});
 }

@@ -1,4 +1,6 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { sql } from 'drizzle-orm';
+import { transactions, stores } from '@/db/schema';
+import type { DataStore } from '@/lib/server/dataStore';
 import { adminPagination, queryPage } from '../adminPagination';
 import { resourceId } from '../pageRoutes';
 import { ScopeError } from '../scope';
@@ -21,7 +23,7 @@ function parseDate(value: string) {
   return date;
 }
 
-export async function readTransactionsReport(db: SupabaseClient, businessId: string, params: URLSearchParams, signal: AbortSignal) {
+export async function readTransactionsReport(db: DataStore, businessId: string, params: URLSearchParams, signal: AbortSignal) {
   const now = Date.now();
   const startDate = params.get('startDate') || new Date(now - 30 * 86_400_000).toISOString().slice(0, 10);
   const endDate = params.get('endDate') || new Date(now).toISOString().slice(0, 10);
@@ -38,7 +40,7 @@ export async function readTransactionsReport(db: SupabaseClient, businessId: str
   const groupBy = groups.find((group) => group === params.get('groupBy')) ?? 'day';
 
   function orderedQuery(columns: string, exact: boolean, ascending = false) {
-    let query = db.from('transactions').select(columns, exact ? { count: 'exact' } : undefined)
+    let query = db.table('transactions').select(columns, exact ? { count: 'exact' } : undefined)
       .eq('business_id', businessId).gte('created_at', start).lt('created_at', endDateExclusive.toISOString())
       .order('created_at', { ascending }).order('id', { ascending }).abortSignal(signal);
     if (storeId) query = query.eq('store_id', storeId);
@@ -50,7 +52,7 @@ export async function readTransactionsReport(db: SupabaseClient, businessId: str
   function fetchBatches<T>(columns: string): FetchPage<T> {
     return async (from, to) => {
       const { data, error, count } = await orderedQuery(columns, from === 0).range(from, to)
-        .overrideTypes<T[], { merge: false }>();
+        .returns<T[]>();
       if (error) throw error;
       return { rows: data ?? [], total: count };
     };
@@ -65,17 +67,14 @@ export async function readTransactionsReport(db: SupabaseClient, businessId: str
   if (search && (search.length > 200 || search.includes('\0'))) throw new ScopeError('Búsqueda inválida', 400);
   const sort = params.get('sort') || 'desc';
   if (sort !== 'asc' && sort !== 'desc') throw new ScopeError('Orden inválido', 400);
-  const listQuery = orderedQuery(search ? `${LIST_COLUMNS},matching_store:stores()` : LIST_COLUMNS, true, sort === 'asc');
+  const listQuery = orderedQuery(LIST_COLUMNS, true, sort === 'asc');
   if (search) {
-    // Escape literal text for PostgreSQL regex and then for PostgREST's quoted OR grammar.
     const literal = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const quoted = JSON.stringify(literal);
-    listQuery.filter('matching_store.name', 'imatch', literal)
-      .or(`description.imatch.${quoted},category.imatch.${quoted},matching_store.not.is.null`);
+    listQuery.where(sql`(${transactions.description} ~* ${literal} or ${transactions.category} ~* ${literal} or ${stores.name} ~* ${literal})`);
   }
 
   const listing = queryPage<Transaction>({
-    range: (first, last) => listQuery.range(first, last).overrideTypes<Transaction[], { merge: false }>(),
+    range: (first, last) => listQuery.range(first, last).returns<Transaction[]>(),
   }, from, end).then(({ rows, total }) => ({ transactions: rows, pagination: { page, pageSize, total } }));
   if (params.get('view') === 'transactions') return listing;
   const [list, aggregates] = await Promise.all([listing, aggregateReport(fetchBatches<ReportMeasure>(MEASURE_COLUMNS), groupBy)]);

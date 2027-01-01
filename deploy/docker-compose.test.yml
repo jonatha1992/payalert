@@ -1,22 +1,35 @@
-# Entorno de Tester Hub: datos ficticios, sin Supabase ni proveedores reales.
 name: payalert-test
 services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: payalert
+      POSTGRES_PASSWORD: preview
+      POSTGRES_DB: payalert
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ../frontend/db/migrations/0000_inicial.sql:/docker-entrypoint-initdb.d/0000_inicial.sql:ro
+      - ../frontend/db/migrations/0001_session_channel.sql:/docker-entrypoint-initdb.d/0001_session_channel.sql:ro
+      - ./preview/seed.sql:/docker-entrypoint-initdb.d/0002_seed.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "payalert", "-d", "payalert"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
   payalert:
+    depends_on:
+      db:
+        condition: service_healthy
     build:
       context: ../frontend
       args:
-        NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:13935/supabase
-        NEXT_PUBLIC_SUPABASE_ANON_KEY: payalert-test-anon
         NEXT_PUBLIC_APP_URL: http://127.0.0.1:13935
         NEXT_PUBLIC_VAPID_PUBLIC_KEY: prueba
         NEXT_PUBLIC_APP_VERSION: ${GIT_SHA:-}
     environment:
-      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:13935/supabase
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: payalert-test-anon
-      SUPABASE_SERVICE_ROLE_KEY: payalert-test-service
+      DATABASE_URL: postgresql://payalert:preview@db:5432/payalert
       NEXT_PUBLIC_APP_URL: http://127.0.0.1:13935
-      # Mismo modo de ingreso que producción; el proveedor es el servicio supabase-test.
-      PAYALERT_WEB_SSO_ENABLED: "true"
       PAYALERT_WEB_SSO_ORIGIN: http://127.0.0.1:13935
       PAYALERT_WEB_SSO_PROVIDER_ORIGIN: http://127.0.0.1:13935
       PAYALERT_WEB_SSO_CLIENT_ID: payalert-test
@@ -30,14 +43,14 @@ services:
     security_opt:
       - no-new-privileges:true
     restart: "no"
-  supabase-test:
+  gateway:
     image: node:20-slim
     # Mismo origen para el navegador y Next; no hay una segunda publicación.
     network_mode: service:payalert
     user: node
     read_only: true
     volumes:
-      - ./supabase-test:/fixture:ro
+      - ./preview:/fixture:ro
     command: ["node", "/fixture/start.mjs"]
     mem_limit: 96m
     security_opt:

@@ -20,13 +20,13 @@ export async function POST(request: NextRequest) {
     const staleCreating = await deleteStaleCreatingClaims(db);
     let reconciledRefunds = 0;
     const staleRefundCutoff = new Date(Date.now() - 5 * 60_000).toISOString();
-    const { data: refundRows, error: refundError } = await db.from('hub_charges').select('*,client_apps(*)').eq('status', 'refunding').lt('updated_at', staleRefundCutoff).limit(1000);
+    const { data: refundRows, error: refundError } = await db.table('hub_charges').select('*,client_apps(*)').eq('status', 'refunding').lt('updated_at', staleRefundCutoff).limit(1000);
     if (refundError) throw refundError;
     for (const row of (refundRows ?? []) as TickCharge[]) {
       try {
         if (await reconcileStaleRefund(db, row)) reconciledRefunds += 1;
       } catch (error) {
-        const { error: updateError } = await db.from('hub_charges').update({ last_error: error instanceof Error ? error.name : 'refund_reconcile_error' }).eq('id', row.id).eq('status', 'refunding');
+        const { error: updateError } = await db.table('hub_charges').update({ last_error: error instanceof Error ? error.name : 'refund_reconcile_error' }).eq('id', row.id).eq('status', 'refunding');
         if (updateError) throw updateError;
       }
     }

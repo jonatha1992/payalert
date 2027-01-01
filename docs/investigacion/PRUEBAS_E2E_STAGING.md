@@ -1,5 +1,7 @@
 # Pruebas E2E contra producción y staging — 2026-10-16
 
+Nota 31/12/2026: PayAlert ya no usa Supabase; ver BLUEPRINT.md.
+
 ## Resumen
 
 El deployment https://payalert-kappa.vercel.app respondió por HTTPS y /login se sirvió como HTML prerenderizado (HTTP 200, X-Matched-Path: /login, X-Vercel-Cache: HIT). No se completó E2E autenticado: el intento anterior no dejó servidor estable, por lo que no se hicieron mutaciones de staging ni se crearon usuarios/datos. No se llamaron Mercado Pago/Ualá.

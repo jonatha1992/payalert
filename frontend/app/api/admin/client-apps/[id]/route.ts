@@ -29,14 +29,14 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new ScopeError('Ingresá datos válidos.', 400);
     const body = raw as Record<string, unknown>;
     const db = getServiceClient();
-    const { data: existing, error: lookupError } = await db.from('client_apps').select('id, slug, business_id').eq('id', id).maybeSingle();
+    const { data: existing, error: lookupError } = await db.table('client_apps').select('id, slug, business_id').eq('id', id).maybeSingle();
     if (lookupError) throw lookupError;
     if (!existing) throw new ScopeError('App vinculada no encontrada.', 400);
 
     if (body.action === 'rotateKey') {
       const apiKey = `pa_${existing.slug}_${randomBytes(32).toString('base64url')}`;
       const apiKeyHash = createHash('sha256').update(apiKey).digest('hex');
-      const { error } = await db.from('client_apps').update({ api_key_hash: apiKeyHash, updated_at: new Date().toISOString() }).eq('id', id);
+      const { error } = await db.table('client_apps').update({ api_key_hash: apiKeyHash, updated_at: new Date().toISOString() }).eq('id', id);
       if (error) throw error;
       await recordAuditEvent(db, { businessId: existing.business_id, actorId: profile.userId, action: 'CONFIGURATION_UPDATED', entityType: 'client_app_key', entityId: id });
       return NextResponse.json({ api_key: apiKey });
@@ -78,7 +78,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     }
     if (!Object.keys(changes).length) throw new ScopeError('No hay cambios válidos para guardar.', 400);
     changes.updated_at = new Date().toISOString();
-    const { data: app, error } = await db.from('client_apps').update(changes).eq('id', id).select('id, slug, business_id, connection_id, allowed_origins, deposit_default, item_title, active, firebase_project_id, owner_emails').single();
+    const { data: app, error } = await db.table('client_apps').update(changes).eq('id', id).select('id, slug, business_id, connection_id, allowed_origins, deposit_default, item_title, active, firebase_project_id, owner_emails').single();
     if (error) throw error;
     await recordAuditEvent(db, { businessId: existing.business_id, actorId: profile.userId, action: 'CONFIGURATION_UPDATED', entityType: 'client_app', entityId: id, newData: { ...changes, allowed_origins: changes.allowed_origins ? '[actualizados]' : undefined } });
     return NextResponse.json({ app });
@@ -90,23 +90,25 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
     const profile = authorize(await getSessionProfile(request));
     const { id } = await context.params;
     const db = getServiceClient();
-    const { data: app, error: lookupError } = await db.from('client_apps').select('id, business_id').eq('id', id).maybeSingle();
+    const { data: app, error: lookupError } = await db.table('client_apps').select('id, business_id').eq('id', id).maybeSingle();
     if (lookupError) throw lookupError;
     if (!app) return NextResponse.json({ error: 'App no encontrada', code: 'not_found' }, { status: 404 });
 
-    const { data: charges, error: chargesError } = await db.from('hub_charges').select('id').eq('client_app_id', id);
+    const { data: charges, error: chargesError } = await db.table('hub_charges').select('id').eq('client_app_id', id);
     if (chargesError) throw chargesError;
     if ((charges ?? []).length > 0) {
-      const { error } = await db.from('client_apps').update({ active: false }).eq('id', id);
+      const { error } = await db.table('client_apps').update({ active: false }).eq('id', id);
       if (error) throw error;
       try { await recordAuditEvent(db, { businessId: app.business_id, actorId: profile.userId, action: 'client_app_archived', entityType: 'client_app', entityId: id }); } catch (auditError) { console.error('[Admin client app] audit failed:', auditError instanceof Error ? auditError.message : 'unknown'); }
       return NextResponse.json({ archived: true });
     }
 
-    const { error: inviteError } = await db.from('connect_invites').delete().eq('client_app_id', id);
-    if (inviteError) throw inviteError;
-    const { error: deleteError } = await db.from('client_apps').delete().eq('id', id);
-    if (deleteError) throw deleteError;
+    await db.transaction(async db => {
+      const { error: inviteError } = await db.table('connect_invites').delete().eq('client_app_id', id);
+      if (inviteError) throw inviteError;
+      const { error: deleteError } = await db.table('client_apps').delete().eq('id', id);
+      if (deleteError) throw deleteError;
+    });
     try { await recordAuditEvent(db, { businessId: app.business_id, actorId: profile.userId, action: 'client_app_deleted', entityType: 'client_app', entityId: id }); } catch (auditError) { console.error('[Admin client app] audit failed:', auditError instanceof Error ? auditError.message : 'unknown'); }
     return NextResponse.json({ deleted: true });
   } catch (error) { return responseError(error); }

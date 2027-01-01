@@ -5,7 +5,7 @@ import { ingestWebhook, type IngestResult } from '@/lib/payments/ingest';
 import type { PaymentConnector, Provider, WebhookRequest } from '@/lib/payments/types';
 import { sendPushToBusiness } from '@/lib/server/push';
 import { sendPaymentEmailToBusiness } from '@/lib/server/emailNotifications';
-import { SupabasePaymentsRepository } from '@/lib/server/paymentsRepository';
+import { PostgresPaymentsRepository } from '@/lib/server/paymentsRepository';
 import { WebhookQueue } from '@/lib/server/webhookQueue';
 import { processBatch } from '@/lib/server/webhookWorker';
 import { getServiceClient } from '@/lib/server/session';
@@ -47,7 +47,7 @@ export async function processWebhook(
   connectorFactory: (provider: Provider) => PaymentConnector = getConnector,
 ): Promise<IngestResult> {
   const db = getServiceClient();
-  const repo = new SupabasePaymentsRepository(db);
+  const repo = new PostgresPaymentsRepository(db);
   const result = await ingestWebhook({ provider, request: webhookRequest, repo, connectorFactory });
   if (provider === 'mercado_pago') {
     const body = parseWebhookPayload(webhookRequest.rawBody);
@@ -62,7 +62,7 @@ export async function processWebhook(
     }
   }
   if (result.notify && result.notification && result.transactionId) {
-    const { data, error } = await db.from('transactions').select('business_id')
+    const { data, error } = await db.table('transactions').select('business_id')
       .eq('id', result.transactionId).maybeSingle<{ business_id: string }>();
     if (error) throw error;
     if (data) {
@@ -109,7 +109,7 @@ export async function handleProviderWebhook(
   request.nextUrl.searchParams.forEach((value, key) => { query[key] = value; });
   const webhookRequest: WebhookRequest = { headers, query, rawBody };
   const db = getServiceClient();
-  const repo = new SupabasePaymentsRepository(db);
+  const repo = new PostgresPaymentsRepository(db);
   const payload = parseWebhookPayload(rawBody);
   const value = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {};
   const account = provider === 'mercado_pago' && value.user_id != null ? String(value.user_id) : null;

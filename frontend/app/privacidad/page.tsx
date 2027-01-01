@@ -40,7 +40,7 @@ export default function PrivacyPage() {
           </section>
           <section className="space-y-3">
             <h2 className="text-xl font-bold text-slate-100">Proveedores</h2>
-            <p className="leading-7 text-slate-300">No vendemos tus datos ni los compartimos con terceros, salvo con Mercado Pago, Supabase y Vercel, que prestan servicios necesarios para la conexión de cobros, el almacenamiento y el funcionamiento de PayAlert.</p>
+            <p className="leading-7 text-slate-300">No vendemos tus datos ni los compartimos con terceros, salvo con Mercado Pago para procesar cobros. PayAlert almacena los datos en PostgreSQL propio y usa Control Apps para validar tu acceso.</p>
           </section>
           <section className="space-y-3">
             <h2 className="text-xl font-bold text-slate-100">Avisos y confirmación de pagos</h2>

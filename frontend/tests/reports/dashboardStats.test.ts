@@ -1,4 +1,7 @@
-import { createClient } from '@supabase/supabase-js';
+import { testDatabase, uuid } from '../database';
+import { businesses, stores, transactions as movements } from '@/db/schema';
+import { beforeAll, afterEach } from 'vitest';
+import { DataQuery } from '@/lib/server/dataQuery';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET } from '@/app/api/stats/dashboard/route';
@@ -12,7 +15,7 @@ vi.mock('@/lib/server/session', () => ({
     ? Response.json({ error: error.message }, { status: error.status }) : null,
 }));
 
-const owner = { userId: 'owner', role: 'owner', businessId: 'session-business', assignedStoreId: null };
+const owner = { userId: 'owner', role: 'owner', businessId: uuid(1), assignedStoreId: null };
 const center = { id: '11111111-1111-4111-8111-111111111111', name: 'Centro' };
 const south = { id: '22222222-2222-4222-8222-222222222222', name: 'Sur' };
 const empty = { id: '33333333-3333-4333-8333-333333333333', name: 'Sin actividad' };
@@ -42,41 +45,41 @@ const rows = [
   ...current,
   ...previous,
   { ...newest, id: 'pending', status: 'pending' },
-  { ...newest, id: 'other', business_id: 'other-business' },
+  { ...newest, id: 'other', business_id: uuid(2) },
 ];
 
-function fixture({ cap = 1000, failPreviousPage = false } = {}) {
-  const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const { pathname, searchParams: params } = new URL(String(input));
-    const columns = params.get('select') ?? '';
-    const offset = Number(params.get('offset'));
-    const limit = Math.min(cap, Number(params.get('limit') ?? cap));
-    const inScope = (column: string, value: string) => !params.has(column) || params.get(column) === `eq.${value}`;
-    if (pathname.endsWith('/stores')) {
-      const stores = [south, center, empty].filter(({ id }) => inScope('id', id) && inScope('business_id', owner.businessId));
-      return Response.json(stores);
-    }
-    if (failPreviousPage && columns === previousColumns && offset === 1000) {
-      return Response.json({ message: 'Falló el segundo lote' }, { status: 500 });
-    }
-    const [from, until] = params.getAll('created_at');
-    const matches = rows.filter((row) => row.created_at >= from.slice(4) && row.created_at < until.slice(3)
-      && inScope('business_id', row.business_id) && inScope('store_id', row.store_id)
-      && params.get('status') !== `neq.${row.status}`);
-    if (params.get('order') === 'created_at.desc,id.desc') {
-      matches.sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
-    }
-    const page = matches.slice(offset, offset + limit).map((row) =>
-      Object.fromEntries(Object.entries(row).filter(([key]) => columns.split(',').includes(key))));
-    const count = new Headers(init?.headers).get('prefer') === 'count=exact' ? matches.length : '*';
-    const range = page.length ? `${offset}-${offset + page.length - 1}` : '*';
-    return Response.json(page, { headers: { 'content-range': `${range}/${count}` } });
-  });
-  session.client.mockReturnValue(createClient('https://fixture.test', 'fixture-key', { global: { fetch }, auth: { persistSession: false } }));
-  return fetch;
-}
 
-const query = (input: RequestInfo | URL) => new URL(String(input)).searchParams;
+let fixtureDb: Awaited<ReturnType<typeof testDatabase>>;
+beforeAll(async () => {
+  fixtureDb = await testDatabase()
+  const { db } = fixtureDb
+  await db.insert(businesses).values([owner.businessId, uuid(2)].map(id => ({ id, name: id })))
+  await db.insert(stores).values([south, center, empty].map(store => ({ ...store, business_id: owner.businessId })))
+  for (let i = 0; i < rows.length; i += 250) {
+    await db.insert(movements).values(rows.slice(i, i + 250).map(row => (row)))
+  }
+}, 60000)
+afterEach(() => { vi.restoreAllMocks() })
+function fixture({ cap = 1000, failPreviousPage = false } = {}) {
+  const { queries, store } = fixtureDb
+  session.client.mockReturnValue(store)
+  queries.length = 0
+  const limit = DataQuery.prototype.limit
+  vi.spyOn(DataQuery.prototype, 'limit').mockImplementation(function(this: InstanceType<typeof DataQuery>, n) {
+    return limit.call(this, Math.min(n, cap))
+  })
+  if (failPreviousPage) {
+    const range = DataQuery.prototype.range
+    vi.spyOn(DataQuery.prototype, 'range').mockImplementation(function(this: InstanceType<typeof DataQuery>, start, end) {
+      if (start === 1000 && queries.some(q => q.text.startsWith('select "type", "amount" from'))) {
+        throw new Error('Fall? el segundo lote')
+      }
+      return range.call(this, start, end)
+    })
+  }
+  return () => queries.filter(q => q.text.startsWith('select ') && !q.text.includes('count(*)'))
+}
+const offset = (q: { text: string; params: unknown[] }) => q.text.includes(' offset ') ? q.params.at(-1) : 0
 
 describe('dashboard stats', () => {
   beforeEach(() => {
@@ -96,18 +99,20 @@ describe('dashboard stats', () => {
       { ...south, income: 0, expenses: 1500, balance: -1500, transactionCount: 500 },
       { ...empty, income: 0, expenses: 0, balance: 0, transactionCount: 0 },
     ]);
-    const queries = fetch.mock.calls.map(([input]) => query(input));
+    const queries = fetch()
     for (const columns of [currentColumns, previousColumns]) {
-      const batches = queries.filter((params) => params.get('select') === columns);
-      expect(batches.map((params) => [params.get('offset'), params.get('limit'), params.get('order')])).toEqual([
-        ['0', '1000', 'created_at.desc,id.desc'], ['1000', '1000', 'created_at.desc,id.desc'], ['2000', '1000', 'created_at.desc,id.desc'],
-      ]);
+      const batches = queries.filter(q => q.text.startsWith('select "' + columns.split(',').join('", "') + '" from'))
+      expect(batches.map(offset)).toEqual([0, 1000, 2000])
+      for (const q of batches) {
+        expect(q.params).toContain(1000)
+        expect(q.text).toMatch(/order by .*"created_at" desc, .*"id" desc/)
+      }
     }
-    expect(queries.every((params) => params.get('business_id') === `eq.${owner.businessId}`)).toBe(true);
-    expect(fetch).toHaveBeenCalledTimes(8);
+    expect(queries.every(q => q.params.includes(owner.businessId))).toBe(true)
+    expect(queries).toHaveLength(8)
   });
 
-  it('asks PostgREST for only the recent ten and preserves the DTO and deterministic order on timestamp ties', async () => {
+  it('asks PostgreSQL for only the recent ten and preserves the DTO and deterministic order on timestamp ties', async () => {
     const fetch = fixture({ cap: 800 });
     const response = await GET(request());
     const stats = await response.json();
@@ -115,11 +120,11 @@ describe('dashboard stats', () => {
     expect(stats.recentTransactions.map((row: { id: string }) => row.id)).toEqual(current.slice(-10).reverse().map(({ id }) => id));
     expect(stats.recentTransactions[0]).toEqual({ id: newest.id, type: newest.type, amount: newest.amount,
       description: newest.description, category: newest.category, storeId: newest.store_id, createdAt: newest.created_at });
-    const recent = fetch.mock.calls.map(([input]) => query(input)).filter((params) => params.get('select') === recentColumns);
-    expect(recent).toHaveLength(1);
-    expect(recent[0].get('limit')).toBe('10');
-    expect(recent[0].get('offset')).toBeNull();
-    expect(recent[0].get('order')).toBe('created_at.desc,id.desc');
+    const recent = fetch().filter(q => q.text.startsWith('select "' + recentColumns.split(',').join('", "') + '" from'))
+    expect(recent).toHaveLength(1)
+    expect(recent[0].params.at(-1)).toBe(10)
+    expect(recent[0].text).not.toContain(' offset ')
+    expect(recent[0].text).toMatch(/order by .*"created_at" desc, .*"id" desc/)
   });
 
   it('applies a valid store filter to both periods and recent transactions without hiding inactive stores from the breakdown', async () => {
@@ -131,9 +136,9 @@ describe('dashboard stats', () => {
     expect(stats.trends).toMatchObject({ incomeChange: 0, expensesChange: -50 });
     expect(stats.storeBreakdown).toHaveLength(3);
     expect(stats.storeBreakdown).toContainEqual({ ...center, income: 0, expenses: 0, balance: 0, transactionCount: 0 });
-    const queries = fetch.mock.calls.filter(([input]) => new URL(String(input)).pathname.endsWith('/transactions'));
+    const queries = fetch().filter(q => q.text.includes('from "transactions"'));
     expect(queries).toHaveLength(3);
-    expect(queries.every(([input]) => query(input).get('store_id') === `eq.${south.id}`)).toBe(true);
+    expect(queries.every(q => q.params.includes(south.id))).toBe(true);
   });
 
   it.each([[null, 401], [{ ...owner, role: 'employee' }, 403]])('rejects missing or unauthorized sessions (%j)', async (profile, status) => {
@@ -145,14 +150,14 @@ describe('dashboard stats', () => {
   it('rejects a business outside the session scope before querying data', async () => {
     const fetch = fixture();
     expect((await GET(request('&businessId=other-business'))).status).toBe(403);
-    expect(fetch).not.toHaveBeenCalled();
+    expect(fetch()).toHaveLength(0);
   });
 
   it('rejects a store not owned by the business before querying transactions', async () => {
     const fetch = fixture();
     expect((await GET(request('&storeId=44444444-4444-4444-8444-444444444444'))).status).toBe(403);
-    expect(fetch).toHaveBeenCalledOnce();
-    expect(query(fetch.mock.calls[0][0]).get('business_id')).toBe(`eq.${owner.businessId}`);
+    expect(fetch()).toHaveLength(1);
+    expect(fetch()[0].params).toContain(owner.businessId);
   });
 
   it('fails instead of returning an incorrect trend when a previous period batch fails', async () => {

@@ -21,9 +21,6 @@ function origin(value: string | undefined): URL | null {
   return url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) ? url : null;
 }
 
-export function webSsoEnabled(): boolean {
-  return process.env.PAYALERT_WEB_SSO_ENABLED === 'true';
-}
 
 export function webSsoConfig(): WebSsoConfig | null {
   const app = origin(process.env.PAYALERT_WEB_SSO_ORIGIN);

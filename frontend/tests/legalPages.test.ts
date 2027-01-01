@@ -18,8 +18,8 @@ describe('páginas legales públicas', () => {
 
   it('permite las rutas legales antes de comprobar la sesión', () => {
     const proxy = read('proxy.ts');
-    const publicRouteCheck = proxy.indexOf("pathname === '/privacidad' || pathname === '/terminos'");
-    const sessionLookup = proxy.indexOf('await supabase.auth.getUser()');
+    const publicRouteCheck = proxy.indexOf("if (!isLogin && !isProtected)");
+    const sessionLookup = proxy.indexOf('await getWebSsoProfile(request)');
 
     expect(publicRouteCheck).toBeGreaterThanOrEqual(0);
     expect(sessionLookup).toBeGreaterThan(publicRouteCheck);

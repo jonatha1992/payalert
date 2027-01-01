@@ -39,12 +39,12 @@ export async function GET(request: NextRequest) {
     authorize(await getSessionProfile(request));
     const { page, pageSize, from, end } = adminPagination(request.nextUrl.searchParams);
     const db = getServiceClient();
-    const query = db.from('client_apps')
+    const query = db.table('client_apps')
       .select('id,slug,business_id,connection_id,allowed_origins,deposit_default,item_title,active,businesses(name),payment_connections(provider,status,provider_account_id,label),firebase_project_id,owner_emails,fee_type,fee_value', { count: 'exact' })
       .order('created_at', { ascending: false }).order('id', { ascending: false });
     const { rows, total } = await queryPage(query, from, end);
     if (!rows.length) return NextResponse.json({ apps: [], total, page, pageSize });
-    const { data: aggregates, error } = await db.rpc('admin_client_app_metrics', { p_app_ids: rows.map((app) => app.id) });
+    const { data: aggregates, error } = await db.appMetrics({ p_app_ids: rows.map((app) => app.id) });
     if (error) throw error;
     const byId = new Map<string, ClientAppMetrics>((aggregates as ClientAppMetrics[]).map((metrics) => [metrics.app_id, metrics]));
     const apps = rows.map((app) => {
@@ -79,20 +79,20 @@ export async function POST(request: NextRequest) {
     const normalizedName = String(validated.value.name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
     const slug = normalizedName.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     if (!slug || slug.length > 50 || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) throw new ScopeError('El nombre debe generar un identificador válido con letras y números.', 400);
-    const db = getServiceClient();
+    return await getServiceClient().transaction(async db => {
     const businessName = 'app:' + slug;
     let businessId: string | undefined;
-    const { data: existingBusiness, error: businessLookupError } = await db.from('businesses').select('id').eq('name', businessName).maybeSingle();
+    const { data: existingBusiness, error: businessLookupError } = await db.table('businesses').select('id').eq('name', businessName).maybeSingle();
     if (businessLookupError?.code === '23505') {
-      const { data: racedBusiness, error: racedLookupError } = await db.from('businesses').select('id').eq('name', businessName).single();
+      const { data: racedBusiness, error: racedLookupError } = await db.table('businesses').select('id').eq('name', businessName).single();
       if (racedLookupError) throw racedLookupError;
       businessId = racedBusiness.id;
     } else if (businessLookupError) throw businessLookupError;
     else businessId = existingBusiness?.id;
     if (!businessId) {
-      const { data: createdBusiness, error: businessCreateError } = await db.from('businesses').insert({ name: businessName }).select('id').single();
+      const { data: createdBusiness, error: businessCreateError } = await db.table('businesses').insert({ name: businessName }).select('id').single();
       if (businessCreateError?.code === '23505') {
-        const { data: racedBusiness, error: racedLookupError } = await db.from('businesses').select('id').eq('name', businessName).single();
+        const { data: racedBusiness, error: racedLookupError } = await db.table('businesses').select('id').eq('name', businessName).single();
         if (racedLookupError) throw racedLookupError;
         businessId = racedBusiness.id;
       } else if (businessCreateError) throw businessCreateError;
@@ -101,7 +101,7 @@ export async function POST(request: NextRequest) {
     const connectionId = body.connection_id === undefined || body.connection_id === null || body.connection_id === '' ? null : body.connection_id;
     if (connectionId !== null) {
       if (typeof connectionId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(connectionId)) throw new ScopeError('Ingresá una conexión válida.', 400);
-      const { data: connection, error: connectionError } = await db.from('payment_connections').select('id').eq('id', connectionId).eq('business_id', businessId).maybeSingle();
+      const { data: connection, error: connectionError } = await db.table('payment_connections').select('id').eq('id', connectionId).eq('business_id', businessId).maybeSingle();
       if (connectionError) throw connectionError;
       if (!connection) throw new ScopeError('La conexión no pertenece al negocio seleccionado.', 400);
     }
@@ -114,7 +114,7 @@ export async function POST(request: NextRequest) {
     const validatedTitle = validationSchemas.clientAppTitle({ item_title: itemTitle });
     if (!validatedTitle.ok) throw new ScopeError('El título no puede superar los 120 caracteres.', 400);
     const apiKey = keyFor(slug);
-    const { data: app, error } = await db.from('client_apps').insert({
+    const { data: app, error } = await db.table('client_apps').insert({
       slug, business_id: businessId, connection_id: connectionId,
       allowed_origins: allowedOrigins, deposit_default: validatedAmount.value.deposit_default,
       item_title: validatedTitle.value.item_title, api_key_hash: createHash('sha256').update(apiKey).digest('hex'), active: true,
@@ -125,5 +125,6 @@ export async function POST(request: NextRequest) {
     }
     await recordAuditEvent(db, { businessId: app.business_id, actorId: profile.userId, action: 'CONFIGURATION_UPDATED', entityType: 'client_app', entityId: app.id, newData: { slug: app.slug, active: app.active } });
     return NextResponse.json({ app, api_key: apiKey }, { status: 201 });
+    });
   } catch (error) { return errorResponse(error); }
 }

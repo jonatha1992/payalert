@@ -1,3 +1,5 @@
+import { testDatabase, uuid } from '../database'
+import { webhook_events } from '@/db/schema'
 import { describe, expect, it, vi } from 'vitest';
 import { processBatch } from '@/lib/server/webhookWorker';
 import type { QueueRow } from '@/lib/server/webhookQueue';
@@ -25,16 +27,12 @@ describe('webhook worker', () => {
   });
   it('increments attempts/backoff and moves to DEAD on the configured final attempt', async () => {
     const { WebhookQueue } = await import('@/lib/server/webhookQueue');
-    const row = event(7);
-    let update: Record<string, unknown> = {};
-    const query = {
-      select: () => query, update: (patch: Record<string, unknown>) => { update = patch; return query; },
-      eq: () => query, maybeSingle: async () => ({ data: { attempts: row.attempts }, error: null }),
-      then: (resolve: (value: unknown) => unknown) => resolve({ error: null }),
-    };
-    const db = { from: () => query } as never;
-    const queue = new WebhookQueue(db, { now: () => new Date(0), random: () => 0.5, maxAttempts: 8 });
+    const { db, store } = await testDatabase()
+    const row = { ...event(7), id: uuid(1), connection_id: uuid(2), created_at: new Date(0).toISOString(), next_attempt_at: new Date(0).toISOString() }
+    await db.insert(webhook_events).values(row)
+    const queue = new WebhookQueue(store, { now: () => new Date(0), random: () => 0.5, maxAttempts: 8 });
     await queue.markFailed(row.id, 'processing_failed');
+    const [update] = await db.select().from(webhook_events)
     expect(update).toMatchObject({ status: 'DEAD', attempts: 8, last_error_code: 'processing_failed' });
     expect(Date.parse(String(update.next_attempt_at))).toBeGreaterThan(0);
   });

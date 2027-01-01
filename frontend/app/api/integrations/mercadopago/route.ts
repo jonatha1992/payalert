@@ -57,7 +57,7 @@ export async function GET(request: NextRequest) {
     });
     const db = getServiceClient();
     const { error } = await db
-      .from("mp_oauth_states")
+      .table("mp_oauth_states")
       .insert({
         state_hash: digestOAuthState(state),
         business_id: scope.businessId,
@@ -91,7 +91,7 @@ export async function POST(request: NextRequest) {
     if (!id) throw new ScopeError("connectionId requerido", 400);
     const db = getServiceClient();
     const { data, error } = await db
-      .from("payment_connections")
+      .table("payment_connections")
       .update({
         status: "DISCONNECTED",
         credentials_encrypted: encryptSecret("{}"),
@@ -134,9 +134,9 @@ async function handleCallback(request: NextRequest) {
     return NextResponse.redirect(new URL("/dashboard/integrations?oauth=failed", request.url));
   }
   try {
-    const { data: row, error } = await db.from("mp_oauth_states").select("state_hash,business_id,user_id,invite_id,nonce_hash,expires_at,consumed_at").eq("state_hash", digestOAuthState(state)).maybeSingle();
+    const { data: row, error } = await db.table("mp_oauth_states").select("state_hash,business_id,user_id,invite_id,nonce_hash,expires_at,consumed_at").eq("state_hash", digestOAuthState(state)).maybeSingle();
     if (error) throw error;
-    if (row?.invite_id && row.user_id === null) return handleInviteCallback(request, code, state, row, db);
+    if (row?.invite_id && row.user_id === null) return handleInviteCallback(request, code, state, { ...row, invite_id: row.invite_id, user_id: null }, db);
     return await handleOwnerCallback(request, code, state, db);
   } catch (error) {
     console.error("[MP OAuth callback] failed:", safeError(error));
@@ -170,7 +170,7 @@ async function handleOwnerCallback(request: NextRequest, code: string, state: st
     }
     const now = new Date().toISOString();
     const { data: claimed, error: claimError } = await db
-      .from("mp_oauth_states")
+      .table("mp_oauth_states")
       .update({ consumed_at: now })
       .eq("state_hash", digestOAuthState(state))
       .eq("business_id", scope.businessId)
@@ -205,7 +205,7 @@ async function handleOwnerCallback(request: NextRequest, code: string, state: st
       auth_type: "oauth",
     };
     const { data: existing, error: existingError } = await db
-      .from("payment_connections")
+      .table("payment_connections")
       .select("id")
       .eq("business_id", scope.businessId)
       .eq("provider", "mercado_pago")
@@ -214,7 +214,7 @@ async function handleOwnerCallback(request: NextRequest, code: string, state: st
     if (existingError) throw existingError;
     if (existing) {
       const { error } = await db
-        .from("payment_connections")
+        .table("payment_connections")
         .update({
           status: "CONNECTED",
           credentials_encrypted: encryptSecret(JSON.stringify(credentials)),
@@ -227,7 +227,7 @@ async function handleOwnerCallback(request: NextRequest, code: string, state: st
       if (error) throw error;
     } else {
       const { error } = await db
-        .from("payment_connections")
+        .table("payment_connections")
         .insert({
           business_id: scope.businessId,
           provider: "mercado_pago",
@@ -262,7 +262,7 @@ async function handleOwnerCallback(request: NextRequest, code: string, state: st
 async function handleInviteCallback(request: NextRequest, code: string, state: string, row: { state_hash: string; business_id: string; invite_id: string; user_id: null }, db: ReturnType<typeof getServiceClient>) {
   let app: (ClientApp & { connect_return_url: string | null }) | null = null;
   try {
-    const { data: invite, error } = await db.from('connect_invites').select('id,client_app_id,expires_at,used_at,client_apps!inner(id,business_id,active,connect_return_url,allowed_origins,api_key_hash,connection_id,deposit_default)').eq('id', row.invite_id).maybeSingle();
+    const { data: invite, error } = await db.table('connect_invites').select('id,client_app_id,expires_at,used_at,client_apps!inner(id,business_id,active,connect_return_url,allowed_origins,api_key_hash,connection_id,deposit_default)').eq('id', row.invite_id).maybeSingle();
     if (error) throw error;
     const raw = invite as { id: string; client_app_id: string; expires_at: string; used_at: string | null; client_apps: unknown } | null;
     const joined = Array.isArray(raw?.client_apps) ? raw.client_apps[0] : raw?.client_apps;
@@ -272,18 +272,22 @@ async function handleInviteCallback(request: NextRequest, code: string, state: s
     const config = oauthConfig();
     if (!config || !process.env.MP_OAUTH_STATE_SECRET) throw new Error('OAuth not configured');
     const payload = verifyOAuthState(state, { tenantId: row.business_id, userId: `invite:${row.invite_id}` });
-    const { data: claimed, error: claimError } = await db.from('mp_oauth_states').update({ consumed_at: now }).eq('state_hash', row.state_hash).eq('business_id', row.business_id).eq('invite_id', row.invite_id).is('user_id', null).is('consumed_at', null).gt('expires_at', now).select('state_hash').maybeSingle();
+    const { data: claimed, error: claimError } = await db.table('mp_oauth_states').update({ consumed_at: now }).eq('state_hash', row.state_hash).eq('business_id', row.business_id).eq('invite_id', row.invite_id).is('user_id', null).is('consumed_at', null).gt('expires_at', now).select('state_hash').maybeSingle();
     if (claimError) throw claimError;
     if (!claimed) throw new Error('OAuth invitation state already used or expired');
     const tokens = await exchangeAuthorizationCode(code, config);
     const accountId = await resolveAccountId(tokens);
-    const connectionId = await saveConnection(db, row.business_id, accountId, tokens, null, now);
-    const { data: linkedApp, error: linkError } = await db.from('client_apps').update({ connection_id: connectionId }).eq('id', app.id).eq('business_id', row.business_id).eq('active', true).is('connection_id', null).select('id').maybeSingle();
-    if (linkError) throw linkError;
-    if (!linkedApp) throw new Error('Client app already has a payment connection');
-    const { data: used, error: useError } = await db.from('connect_invites').update({ used_at: now }).eq('id', row.invite_id).eq('client_app_id', app.id).is('used_at', null).gt('expires_at', now).select('id').maybeSingle();
-    if (useError) throw useError;
-    if (!used) throw new Error('Invitation already consumed');
+    const appId = app.id;
+    const connectionId = await db.transaction(async db => {
+      const connectionId = await saveConnection(db, row.business_id, accountId, tokens, null, now);
+      const { data: linkedApp, error: linkError } = await db.table('client_apps').update({ connection_id: connectionId }).eq('id', appId).eq('business_id', row.business_id).eq('active', true).is('connection_id', null).select('id').maybeSingle();
+      if (linkError) throw linkError;
+      if (!linkedApp) throw new Error('Client app already has a payment connection');
+      const { data: used, error: useError } = await db.table('connect_invites').update({ used_at: now }).eq('id', row.invite_id).eq('client_app_id', appId).is('used_at', null).gt('expires_at', now).select('id').maybeSingle();
+      if (useError) throw useError;
+      if (!used) throw new Error('Invitation already consumed');
+      return connectionId;
+    });
     await recordAuditEvent(db, { businessId: row.business_id, actorId: null, action: 'CONFIGURATION_UPDATED', entityType: 'payment_connection', entityId: connectionId, newData: { provider: 'mercado_pago', auth: 'oauth', client_app_id: app.id, invite_id: row.invite_id, nonce: payload.nonce } });
     return NextResponse.redirect(connectReturnUrl(app, 'connected'));
   } catch (error) {
@@ -317,14 +321,14 @@ async function resolveAccountId(tokens: Awaited<ReturnType<typeof exchangeAuthor
 }
 async function saveConnection(db: ReturnType<typeof getServiceClient>, businessId: string, accountId: string, tokens: Awaited<ReturnType<typeof exchangeAuthorizationCode>>, actorId: string | null, now: string): Promise<string> {
   const credentials = { access_token: tokens.access_token, refresh_token: tokens.refresh_token, expires_at: new Date(Date.now() + tokens.expires_in * 1000).toISOString(), auth_type: 'oauth' };
-  const { data: existing, error: lookupError } = await db.from('payment_connections').select('id').eq('business_id', businessId).eq('provider', 'mercado_pago').eq('provider_account_id', accountId).maybeSingle();
+  const { data: existing, error: lookupError } = await db.table('payment_connections').select('id').eq('business_id', businessId).eq('provider', 'mercado_pago').eq('provider_account_id', accountId).maybeSingle();
   if (lookupError) throw lookupError;
   if (existing) {
-    const { error } = await db.from('payment_connections').update({ status: 'CONNECTED', credentials_encrypted: encryptSecret(JSON.stringify(credentials)), provider_account_id: accountId, last_error: null, last_sync_at: now }).eq('id', existing.id).eq('business_id', businessId);
+    const { error } = await db.table('payment_connections').update({ status: 'CONNECTED', credentials_encrypted: encryptSecret(JSON.stringify(credentials)), provider_account_id: accountId, last_error: null, last_sync_at: now }).eq('id', existing.id).eq('business_id', businessId);
     if (error) throw error;
     return existing.id;
   }
-  const { data, error } = await db.from('payment_connections').insert({ business_id: businessId, provider: 'mercado_pago', provider_account_id: accountId, status: 'CONNECTED', credentials_encrypted: encryptSecret(JSON.stringify(credentials)), created_by: actorId, last_sync_at: now }).select('id').single();
+  const { data, error } = await db.table('payment_connections').insert({ business_id: businessId, provider: 'mercado_pago', provider_account_id: accountId, status: 'CONNECTED', credentials_encrypted: encryptSecret(JSON.stringify(credentials)), created_by: actorId, last_sync_at: now }).select('id').single();
   if (error) throw error;
   return data.id as string;
 }

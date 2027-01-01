@@ -13,7 +13,7 @@ La deduplicación usa la restricción única `(provider, dedupe_key)`; el ACK pu
 
 ## Persistencia y estados
 
-Aplicar `docs/migrations/010_pay14_webhook_queue.sql`. Crea `public.webhook_events` con `id`, `provider`, `connection_id`, `dedupe_key`, `payload`, `status`, `attempts`, `next_attempt_at`, `locked_at`, `last_error_code`, `created_at` y `updated_at`. La tabla tiene RLS y acceso de servicio; los RPC `claim_webhook_events` y `webhook_queue_metrics` están reservados a `service_role`.
+La tabla `webhook_events` (incluida en `frontend/db/migrations`) tiene `id`, `provider`, `connection_id`, `dedupe_key`, `payload`, `status`, `attempts`, `next_attempt_at`, `locked_at`, `last_error_code`, `created_at` y `updated_at`. Las funciones SQL `claim_webhook_events` y `webhook_queue_metrics` resuelven el claim y las métricas.
 
 | Estado | Significado / transición |
 | --- | --- |
@@ -27,15 +27,15 @@ Los fallos usan backoff exponencial con jitter, con demora base limitada a una h
 
 ## Worker y cron
 
-`vercel.json` programa `GET /api/internal/webhook-worker` con `*/1 * * * *`. El worker procesa hasta 25 eventos por lote. Vercel documenta que Hobby permite como máximo un cron diario, con precisión por hora (±59 min); una programación cada minuto no está permitida en Hobby y puede fallar al desplegar. Pro y Enterprise admiten una frecuencia mínima de un minuto, con precisión por minuto. Mantener el cron actual requiere un plan compatible; no se modificó `vercel.json`.
+El servicio `webhook-cron` del compose llama cada minuto a `GET /api/internal/webhook-worker` (`deploy/webhook-cron.sh`). El worker procesa hasta 25 eventos por lote.
 
-Configurar `CRON_SECRET` en los entornos de despliegue y local como secreto aleatorio de al menos 16 caracteres. Vercel lo envía como `Authorization: Bearer …`; el worker devuelve 503 si falta el secreto, 401 ante autorización inválida y procesa sólo tras comparación constante. No registrar ni compartir su valor.
+Configurar `CRON_SECRET` como secreto aleatorio de al menos 16 caracteres. Viaja como `Authorization: Bearer …`; el worker devuelve 503 si falta el secreto, 401 ante autorización inválida y procesa solo tras comparación constante. No registrar ni compartir su valor.
 
-La entrega de cron es best-effort: Vercel no reintenta automáticamente una invocación fallida y puede perder o duplicar ejecuciones. La reclamación idempotente, deduplicación y recuperación de locks permiten que el worker reconcilie el trabajo pendiente en ejecuciones posteriores.
+Si una ejecución falla, la siguiente retoma el trabajo: la deduplicación y la recuperación de locks evitan duplicados.
 
 ## Rate limit distribuido
 
-Aplicar `docs/migrations/011_pay14_rate_limit.sql` además de 010. El RPC `rate_limit_hit` y la tabla `rate_limit_counters` mantienen contadores de ventana compartidos entre instancias, accesibles sólo por `service_role`. `frontend/lib/security/rateLimiter.ts` configura límites para endpoints; `frontend/lib/security/withRateLimit.ts` responde 429 y `Retry-After` cuando corresponde. Si falla el RPC, el limitador usa fallback en memoria y emite sólo un evento seguro. Las métricas usan el limitador de API.
+La función SQL `rate_limit_hit` y la tabla `rate_limit_counters` mantienen contadores de ventana en PostgreSQL. `frontend/lib/security/rateLimiter.ts` configura límites para endpoints; `frontend/lib/security/withRateLimit.ts` responde 429 y `Retry-After` cuando corresponde. Si falla la consulta, el limitador usa fallback en memoria y emite sólo un evento seguro. Las métricas usan el limitador de API.
 
 ## Métricas, logs y alertas
 
@@ -49,21 +49,13 @@ Alertas recomendadas:
 - `oldestPendingAgeSeconds` supera el SLO operativo acordado: investigar cron, locks y capacidad del worker. Definir el umbral según el objetivo de servicio del despliegue.
 - Incremento sostenido de respuestas 429 o 401 en logs: distinguir abuso/configuración de clientes de una credencial de cron inválida o vencida. Los logs no deben incluir la credencial.
 
-## Checklist de staging
+## Verificación
 
-1. Verificar variables de entorno requeridas por Supabase y definir `CRON_SECRET` en staging; usar un valor distinto al de producción.
-2. Aplicar en orden `docs/migrations/010_pay14_webhook_queue.sql` y `docs/migrations/011_pay14_rate_limit.sql`.
-3. Verificar que las funciones RPC existen y que el endpoint del worker responde 503 sin secreto y 401 con bearer incorrecto (sin iniciar procesamiento).
-4. Enviar eventos de prueba de Mercado Pago y Ualá con conexiones de staging: verificar ACK rápido, deduplicación y filas correspondientes en `webhook_events`, sin datos reales sensibles.
-5. Ejecutar una vez el worker autenticado en staging; confirmar transición a `DONE` y métricas agregadas. Probar un fallo controlado hasta `FAILED` y validar el backoff; no generar carga real de proveedores.
-6. Verificar que el acceso anónimo/sin sesión a métricas da 401, un rol distinto de owner da 403, y el dueño ve sólo agregados; comprobar que una persona de otro negocio no puede hacer replay de eventos.
-7. Revisar logs y alertas sin payloads ni credenciales. Confirmar frecuencia del cron frente al plan: Hobby no admite cada minuto.
+1. El worker responde 503 sin secreto y 401 con Bearer incorrecto.
+2. Los eventos de prueba se confirman rápido, se deduplican y llegan a `DONE`.
+3. Las métricas dan 401 sin sesión y 403 a roles distintos de owner; nadie puede reencolar eventos de otro negocio.
+4. Los registros no contienen payloads ni credenciales.
 
 ## Validación del dueño antes de replay
 
 El dueño debe confirmar que el evento pertenece a su conexión/negocio, leer el código seguro y el contexto operativo del fallo, corregir la causa raíz y verificar que volver a procesarlo no duplicará el efecto de negocio. Después puede solicitar replay desde la ruta autenticada; la acción se audita. No copiar secretos ni payloads a tickets o logs.
-
-## Referencias oficiales de Vercel
-
-- [Uso y precios de Cron Jobs](https://vercel.com/docs/cron-jobs/usage-and-pricing): frecuencia mínima y precisión por plan (documentación consultada el 2026-10-16).
-- [Administrar Cron Jobs](https://vercel.com/docs/cron-jobs/manage-cron-jobs): configuración y envío de `CRON_SECRET` como bearer token; entrega best-effort y ausencia de reintento automático.
