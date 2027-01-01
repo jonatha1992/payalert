@@ -3,7 +3,7 @@ import webpush from 'web-push';
 import { getServiceClient } from '@/lib/server/session';
 import { logStructured } from '@/lib/server/structuredLog';
 
-export interface PushNotificationPayload {
+interface PushNotificationPayload {
   title: string;
   body: string;
   icon?: string;
@@ -13,7 +13,7 @@ export interface PushNotificationPayload {
   actions?: Array<{ action: string; title: string }>;
 }
 
-export interface PushTarget {
+interface PushTarget {
   businessId: string;
   /** When set, only owners of the business and employees assigned to this store are notified. */
   storeId?: string | null;

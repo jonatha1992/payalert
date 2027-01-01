@@ -1,4 +1,4 @@
-export const DEFAULT_ALLOWED_PACKAGES = ['com.mercadopago.wallet'] as const;
+const DEFAULT_ALLOWED_PACKAGES = ['com.mercadopago.wallet'] as const;
 
 export type PaymentHint = { packageName: string; title: string; text: string; postedAt: string; notificationKey: string };
 export type NativeNotification = { packageName: string; title: string; text: string; postTime: number; key: string };

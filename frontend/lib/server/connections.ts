@@ -17,7 +17,7 @@ import { getServiceClient } from "@/lib/server/session";
 import { recordAuditEvent } from "@/lib/server/audit";
 
 /** Public view of a connection. Never includes credentials or secrets. */
-export interface ConnectionView {
+interface ConnectionView {
   id: string;
   provider: Provider;
   storeId: string | null;

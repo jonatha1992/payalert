@@ -13,7 +13,7 @@ export interface SessionProfile {
   assignedStoreId: string | null;
 }
 
-export interface RequestedScope {
+interface RequestedScope {
   businessId?: string | null;
   storeId?: string | null;
 }

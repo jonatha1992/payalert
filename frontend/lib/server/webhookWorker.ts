@@ -1,13 +1,13 @@
-import { MAX_ATTEMPTS, type QueueRow } from '@/lib/server/webhookQueue';
+import { MAX_ATTEMPTS } from '@/lib/server/webhookQueue';
 import type { Provider, WebhookRequest } from '@/lib/payments/types';
 import { processWebhook } from '@/lib/server/webhookHandler';
 import { WebhookQueue } from '@/lib/server/webhookQueue';
 
-export interface WebhookWorkerDependencies {
+interface WebhookWorkerDependencies {
   queue: Pick<WebhookQueue, 'claimBatch' | 'markDone' | 'markFailed'>;
   process?: (provider: Provider, request: WebhookRequest) => Promise<unknown>;
 }
-export interface WebhookWorkerResult { claimed: number; done: number; failed: number; dead: number }
+interface WebhookWorkerResult { claimed: number; done: number; failed: number; dead: number }
 
 function failureCode(error: unknown): string {
   if (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
@@ -36,5 +36,3 @@ export async function processBatch(deps: WebhookWorkerDependencies, limit = 25):
   }
   return result;
 }
-
-export type ClaimedWebhookEvent = QueueRow;

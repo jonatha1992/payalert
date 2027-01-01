@@ -48,7 +48,7 @@ export async function withinSsoDeadline<T>(run: (signal: AbortSignal) => Promise
   }
 }
 
-export function isJson(message: Request | Response): boolean {
+function isJson(message: Request | Response): boolean {
   return message.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase() === 'application/json';
 }
 

@@ -2,7 +2,7 @@
 import { getServiceClient } from '@/lib/server/session';
 import { ScopeError, type ResolvedScope } from '@/lib/server/scope';
 
-export interface NotificationPreferences {
+interface NotificationPreferences {
   userId: string;
   businessId: string;
   pushEnabled: boolean;

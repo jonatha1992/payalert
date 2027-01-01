@@ -1,6 +1,6 @@
 import type { ConnectionStatus } from './types';
 
-export interface HealthCheckResult {
+interface HealthCheckResult {
   ok: boolean;
   detail?: string;
   category?: 'reauth_required' | 'degraded' | 'error';

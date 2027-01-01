@@ -14,7 +14,7 @@ export interface AutomaticSyncDependencies {
   budgetMs: number;
 }
 
-export interface AutomaticSyncResult {
+interface AutomaticSyncResult {
   selected: number;
   succeeded: number;
   failed: number;

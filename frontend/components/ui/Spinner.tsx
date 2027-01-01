@@ -17,11 +17,3 @@ export function Spinner({ size = 'md', className = '' }: SpinnerProps) {
         <Loader2 className={`animate-spin text-blue-500 ${sizes[size]} ${className}`} />
     );
 }
-
-export function PageLoader() {
-    return (
-        <div className="min-h-[400px] flex items-center justify-center">
-            <Spinner size="xl" />
-        </div>
-    );
-}

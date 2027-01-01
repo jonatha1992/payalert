@@ -122,30 +122,3 @@ export function useDashboardStats({
     error: query.error,
   };
 }
-
-// Hook para obtener solo el resumen (más ligero)
-export function useDashboardSummary(options: UseDashboardStatsOptions) {
-  const { stats, isLoading, isError, error, refresh } = useDashboardStats(options);
-
-  return {
-    summary: stats?.summary,
-    trends: stats?.trends,
-    isLoading,
-    isError,
-    error,
-    refresh,
-  };
-}
-
-// Hook para obtener transacciones recientes
-export function useRecentTransactions(options: UseDashboardStatsOptions) {
-  const { stats, isLoading, isError, error, refresh } = useDashboardStats(options);
-
-  return {
-    transactions: stats?.recentTransactions || [],
-    isLoading,
-    isError,
-    error,
-    refresh,
-  };
-}

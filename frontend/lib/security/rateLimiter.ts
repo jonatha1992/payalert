@@ -1,8 +1,8 @@
 
 
-export type RateLimitResult = { allowed: boolean; remaining: number; retryAfter: number };
+type RateLimitResult = { allowed: boolean; remaining: number; retryAfter: number };
 export interface RateLimiter { check(key: string): Promise<RateLimitResult> }
-export interface RateLimitConfig { maxRequests: number; windowMs: number }
+interface RateLimitConfig { maxRequests: number; windowMs: number }
 type RpcRow = { allowed: boolean; remaining: number; retry_after: number };
 type RateLimitRpc = (key: string, windowSeconds: number, limit: number) => Promise<{ data: unknown; error: unknown }>;
 
@@ -54,4 +54,3 @@ function createDistributedLimiter(config: RateLimitConfig): RateLimiter {
 export const webhookRateLimiter = createDistributedLimiter({ maxRequests: 100, windowMs: 60_000 });
 export const apiRateLimiter = createDistributedLimiter({ maxRequests: 1000, windowMs: 3_600_000 });
 export const authRateLimiter = createDistributedLimiter({ maxRequests: 5, windowMs: 60_000 });
-export default MemoryRateLimiter;
