@@ -31,7 +31,7 @@ export default function Home() {
         </div>
 
         <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-8">
-          <Link href="/login" className="w-full sm:w-auto bg-blue-600 hover:bg-blue-500 text-white font-black py-5 px-10 rounded-2xl transition-all shadow-xl shadow-blue-600/25 active:scale-95 flex items-center justify-center space-x-3 text-lg">
+          <Link href="/login" className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-black py-5 px-10 rounded-2xl transition-all shadow-xl shadow-blue-600/25 active:scale-95 flex items-center justify-center space-x-3 text-lg">
             <span>Comenzar ahora</span>
             <ArrowRight size={20} />
           </Link>
@@ -48,7 +48,7 @@ export default function Home() {
                 <feat.icon size={20} />
               </div>
               <h3 className="font-bold text-slate-200">{feat.title}</h3>
-              <p className="text-sm text-slate-500 leading-relaxed max-w-[20rem]">{feat.desc}</p>
+              <p className="text-sm text-slate-400 leading-relaxed max-w-[20rem]">{feat.desc}</p>
             </div>
           ))}
         </div>
@@ -75,10 +75,10 @@ export default function Home() {
       </nav>
 
       <div className="absolute bottom-8 text-center">
-        <p className="text-slate-600 text-[10px] sm:text-xs font-medium tracking-wide">
+        <p className="text-slate-400 text-[10px] sm:text-xs font-medium tracking-wide">
           © 2026 PayAlert Systems
         </p>
-        <p className="text-slate-500 text-[10px] sm:text-xs mt-1">
+        <p className="text-slate-400 text-[10px] sm:text-xs mt-1">
           Desarrollado por{' '}
           <a
             href="https://tecnofuision-it.web.app/"

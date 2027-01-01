@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { and, eq, gte, lt, sql } from 'drizzle-orm';
 import { transactions, stores } from '@/db/schema';
 import type { DataStore } from '@/lib/server/dataStore';
 import { adminPagination, queryPage } from '../adminPagination';
@@ -77,6 +77,15 @@ export async function readTransactionsReport(db: DataStore, businessId: string, 
     range: (first, last) => listQuery.range(first, last).returns<Transaction[]>(),
   }, from, end).then(({ rows, total }) => ({ transactions: rows, pagination: { page, pageSize, total } }));
   if (params.get('view') === 'transactions') return listing;
-  const [list, aggregates] = await Promise.all([listing, aggregateReport(fetchBatches<ReportMeasure>(MEASURE_COLUMNS), groupBy)]);
+  const filter = and(
+    eq(transactions.business_id, businessId),
+    gte(transactions.created_at, start),
+    lt(transactions.created_at, endDateExclusive.toISOString()),
+    storeId ? eq(transactions.store_id, storeId) : undefined,
+    type !== 'all' ? eq(transactions.type, type) : undefined,
+    category ? eq(transactions.category, category) : undefined,
+  );
+  signal.throwIfAborted();
+  const [list, aggregates] = await Promise.all([listing, aggregateReport(db.db, filter, groupBy)]);
   return { filters: { businessId, storeId, startDate, endDate, type, category, groupBy }, ...aggregates, ...list };
 }

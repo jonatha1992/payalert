@@ -24,10 +24,11 @@ export function ReportFiltersPanel({ filters, setFilters, stores, loading, fetch
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
             {/* Fecha inicio */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              <label htmlFor="report-from" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Desde
               </label>
               <input
+                id="report-from"
                 type="date"
                 value={filters.startDate}
                 onChange={(e) => setFilters({ ...filters, startDate: e.target.value })}
@@ -37,10 +38,11 @@ export function ReportFiltersPanel({ filters, setFilters, stores, loading, fetch
 
             {/* Fecha fin */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              <label htmlFor="report-to" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Hasta
               </label>
               <input
+                id="report-to"
                 type="date"
                 value={filters.endDate}
                 onChange={(e) => setFilters({ ...filters, endDate: e.target.value })}

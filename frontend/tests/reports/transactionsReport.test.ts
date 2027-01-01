@@ -1,5 +1,6 @@
 import { testDatabase, uuid } from '../database';
 import { businesses, stores, transactions as movements } from '@/db/schema';
+import { eq } from 'drizzle-orm';
 import { beforeAll, afterEach } from 'vitest';
 import { DataQuery } from '@/lib/server/dataQuery';
 import { NextRequest } from 'next/server';
@@ -59,9 +60,7 @@ describe('financial reports', () => {
   });
 
   it('aggregates all 2500 rows without making totals depend on the transaction page', async () => {
-    const fetchPage = vi.fn(async (from: number, to: number) => ({ rows: rows.slice(from, to + 1), total: from === 0 ? rows.length : null }));
-    const result = await aggregateReport(fetchPage, 'day');
-    expect(fetchPage.mock.calls).toEqual([[0, 999], [1000, 1999], [2000, 2999]]);
+    const result = await aggregateReport(fixtureDb.store.db, eq(movements.business_id, owner.businessId), 'day');
     expect(result.summary).toEqual({ income: 200, expenses: 150, balance: 50, incomeCount: 2000, expenseCount: 500, totalTransactions: 2500 });
     expect(result.metrics).toEqual({ avgTransaction: 0.14, avgIncome: 0.1, avgExpense: 0.3, profitMargin: 25 });
     expect(result.groupedData).toMatchObject([{ date: '2026-12-14', expenses: 150, count: 500 }, { date: '2026-12-15', income: 200, count: 2000 }]);
@@ -72,14 +71,13 @@ describe('financial reports', () => {
     expect(result.storesBreakdown).toMatchObject([{ id: uuid(3), income: 200 }, { id: uuid(4), expenses: 150 }]);
   });
 
-  it('counts an empty interval and refuses to serve silently partial aggregates', async () => {
-    const empty = await aggregateReport(async () => ({ rows: [], total: 0 }), 'store');
+  it('returns zeros and no groups for an empty interval', async () => {
+    const empty = await aggregateReport(fixtureDb.store.db, eq(movements.business_id, uuid(2)), 'store');
     expect(empty.summary).toMatchObject({ income: 0, expenses: 0, totalTransactions: 0 });
     expect(empty.groupedData).toEqual([]);
-    await expect(aggregateReport(async () => ({ rows: [], total: 2500 }), 'day')).rejects.toThrow('El intervalo cambió');
   });
 
-  it('defaults to a 50-row list; aggregate queries select fewer columns and survive a lower server cap', async () => {
+  it('defaults to a 50-row list and never downloads the movements to aggregate them', async () => {
     const fetch = useFixture(800);
     const response = await GET(url('&businessId=other&type=all'));
     expect(response.status).toBe(200);
@@ -87,13 +85,13 @@ describe('financial reports', () => {
     expect(body.pagination).toEqual({ page: 1, pageSize: 50, total: 2500 });
     expect(body.summary.totalTransactions).toBe(2500);
     expect(body.transactions).toHaveLength(50);
-    const queries = fetch()
+    const queries = fixtureDb.queries.filter(q => q.text.includes('"transactions"'));
     for (const q of queries) {
-      expect(q.params).toContain(owner.businessId)
-      expect(q.params).toContain('2026-12-16T00:00:00.000Z')
-      expect(q.text).toMatch(/order by .*"created_at" desc, .*"id" desc/)
+      expect(q.params).toContain(owner.businessId);
+      expect(q.params).toContain('2026-12-16T00:00:00.000Z');
     }
-    expect(queries.filter(q => !q.text.includes('description')).map(offset)).toEqual([0, 800, 1600, 2400]);
+    expect(fetch().filter(q => q.text.includes('"description"'))).toHaveLength(1);
+    expect(queries.filter(q => q.text.startsWith('with "report_rows"'))).toHaveLength(4);
   });
 
   it('returns the requested page and exact total without recomputing aggregates', async () => {

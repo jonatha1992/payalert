@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { BarChart3, DollarSign, PieChart as PieChartIcon, Store, TrendingDown, TrendingUp } from 'lucide-react';
 import { SortableHeader, type TableSort } from '@/components/ui/SortableHeader';
 import { formatCurrency, type ReportData } from './reportData';
+import { plural } from '@/lib/utils';
 
 const storeColumns = { name: 'Sucursal', income: 'Ingresos', expenses: 'Gastos', balance: 'Balance', count: 'Transacciones' };
 type StoreKey = keyof typeof storeColumns;
@@ -22,14 +23,14 @@ export function OverviewTab({ data }: { data: ReportData }) {
         <SummaryCard
           title="Ingresos Totales"
           value={formatCurrency(data.summary.income)}
-          subtitle={`${data.summary.incomeCount} transacciones`}
+          subtitle={plural(data.summary.incomeCount, 'transacción', 'transacciones')}
           icon={TrendingUp}
           color="emerald"
         />
         <SummaryCard
           title="Gastos Totales"
           value={formatCurrency(data.summary.expenses)}
-          subtitle={`${data.summary.expenseCount} transacciones`}
+          subtitle={plural(data.summary.expenseCount, 'transacción', 'transacciones')}
           icon={TrendingDown}
           color="rose"
         />
@@ -43,7 +44,7 @@ export function OverviewTab({ data }: { data: ReportData }) {
         <SummaryCard
           title="Promedio por Transacción"
           value={formatCurrency(data.metrics.avgTransaction)}
-          subtitle={`${data.summary.totalTransactions} totales`}
+          subtitle={plural(data.summary.totalTransactions, 'total', 'totales')}
           icon={BarChart3}
           color="blue"
         />
@@ -80,14 +81,14 @@ export function OverviewTab({ data }: { data: ReportData }) {
                     <td className="sticky left-0 bg-white dark:bg-gray-800 px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                       {store.name}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-emerald-600">
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-emerald-700 dark:text-emerald-400">
                       {formatCurrency(store.income)}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-rose-600">
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-rose-700 dark:text-rose-400">
                       {formatCurrency(store.expenses)}
                     </td>
                     <td className={`px-6 py-4 whitespace-nowrap text-sm text-right font-medium ${
-                      store.balance >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                      store.balance >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'
                     }`}>
                       {formatCurrency(store.balance)}
                     </td>
@@ -133,7 +134,7 @@ export function OverviewTab({ data }: { data: ReportData }) {
                   </div>
                   <div className="text-right">
                     <p className={`text-sm font-medium ${
-                      cat.type === 'income' ? 'text-emerald-600' : 'text-rose-600'
+                      cat.type === 'income' ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'
                     }`}>
                       {formatCurrency(cat.amount)}
                     </p>

@@ -84,6 +84,9 @@ function ProviderCard({ title, icon, status, statusClassName, description, steps
   );
 }
 
+const STATUS_LABEL: Record<string, string> = { CONNECTED: "Conectada", DEGRADED: "Con demoras", REAUTH_REQUIRED: "Requiere reconexión", DISCONNECTED: "Desconectada", ERROR: "Con error" };
+const SYNC_SOURCE_LABEL: Record<string, string> = { manual_provider_sync: "manual", automatic_provider_sync: "automática", mobile_payment_hint: "aviso del celular" };
+
 function statusClass(status: string) {
   if (status === "CONNECTED")
     return "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400";
@@ -353,12 +356,12 @@ export default function IntegrationsPage() {
                     {providerNames[connection.provider]}
                     {connection.label && ` · ${connection.label}`}
                   </h4>
-                  <div className="flex items-center text-sm text-gray-500 dark:text-gray-400">
+                  <div className="flex items-center text-sm text-gray-600 dark:text-gray-400">
                     <MapPin size={14} className="mr-1" />
                     {connection.storeName || "Todas las Sucursales (General)"}
                   </div>
                   {connection.providerAccountId && (
-                    <p className="text-sm text-gray-500 dark:text-gray-400">
+                    <p className="text-sm text-gray-600 dark:text-gray-400">
                       Cuenta: ••••{connection.providerAccountId.slice(-4)}
                     </p>
                   )}
@@ -366,20 +369,20 @@ export default function IntegrationsPage() {
                     <span
                       className={`px-2 py-1 rounded-full ${statusClass(connection.status)}`}
                     >
-                      {connection.status}
+                      {STATUS_LABEL[connection.status] ?? connection.status}
                     </span>
                     {connection.hasWebhookSecret && (
-                      <span className="text-gray-500 dark:text-gray-400">
+                      <span className="text-gray-600 dark:text-gray-400">
                         firma configurada
                       </span>
                     )}
                     {connection.lastSyncAt && (
-                      <span className="text-gray-400 dark:text-gray-500">
+                      <span className="text-gray-600 dark:text-gray-400">
                         última verificación: {time(connection.lastSyncAt)}
                       </span>
                     )}
-                    <span className="text-gray-400 dark:text-gray-500">
-                      Última consulta: {relativeTime(connection.lastSyncAt)}{connection.lastSyncSource ? ` · ${connection.lastSyncSource}` : ""}
+                    <span className="text-gray-600 dark:text-gray-400">
+                      Última consulta: {relativeTime(connection.lastSyncAt)}{SYNC_SOURCE_LABEL[connection.lastSyncSource ?? ""] ? ` · ${SYNC_SOURCE_LABEL[connection.lastSyncSource ?? ""]}` : ""}
                     </span>
                     {connection.lastError && (
                       <span
