@@ -1,5 +1,7 @@
 # 01 — Actores y roles
 
+Nota 31/12/2026: PayAlert ya no usa Supabase; ver BLUEPRINT.md.
+
 La única definición de actores/roles del paquete está aquí. Los casos de uso los referencian por identificador de rol.
 
 ## Actores primarios

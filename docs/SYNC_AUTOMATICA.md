@@ -1,6 +1,6 @@
 # Sincronización automática Mercado Pago
 
-Un cron externo debe invocar `GET /api/internal/sync-connections` con `Authorization: Bearer <CRON_SECRET>` cada minuto. La ruta admite también `POST`, limita cada corrida a 20 conexiones activas y tiene un máximo de 50 segundos para Vercel. Vercel Hobby solo permite crons diarios; la frecuencia por minuto requiere otro plan o un cron externo.
+Un cron externo debe invocar `GET /api/internal/sync-connections` con `Authorization: Bearer <CRON_SECRET>` cada minuto. La ruta admite también `POST`, limita cada corrida a 20 conexiones activas y tiene un máximo de 50 segundos. El compose de producción no programa esta ruta.
 
 La consulta utiliza `GET /v1/payments/search` dentro de una ventana de hasta 24 horas (o desde el cursor si es más reciente), y el ingreso reutiliza la deduplicación por proveedor e ID ya aplicada a IPN/webhooks. Los errores de cada conexión no detienen a las demás.
 

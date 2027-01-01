@@ -72,7 +72,7 @@ export const POST = withRateLimit(async (request: NextRequest) => {
     stage = 'persist';
     const id = deterministicHintId(scope.businessId, parsed.value.notificationKey);
     const db = getServiceClient();
-    const { error } = await db.from('transactions').upsert({ id, business_id: scope.businessId, store_id: scope.storeId, type: 'income', category: 'Ventas', amount: hint.amount, currency: 'ARS', description: hint.payerName ? `Aviso de transferencia de ${hint.payerName}` : 'Aviso de transferencia sin confirmar', status: 'pending', provider_status: 'PENDING', provider: 'mercado_pago', external_id: id, occurred_at: parsed.value.postedAt, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), metadata: { source: 'device_notification', notification_key_hash: createHash('sha256').update(parsed.value.notificationKey).digest('hex'), confirmed: false } }, { onConflict: 'id', ignoreDuplicates: true });
+    const { error } = await db.table('transactions').upsert({ id, business_id: scope.businessId, store_id: scope.storeId, type: 'income', category: 'Ventas', amount: hint.amount, currency: 'ARS', description: hint.payerName ? `Aviso de transferencia de ${hint.payerName}` : 'Aviso de transferencia sin confirmar', status: 'pending', provider_status: 'PENDING', provider: 'mercado_pago', external_id: id, occurred_at: parsed.value.postedAt, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), metadata: { source: 'device_notification', notification_key_hash: createHash('sha256').update(parsed.value.notificationKey).digest('hex'), confirmed: false } }, { onConflict: 'id', ignoreDuplicates: true });
     if (error) throw error;
     stage = 'push';
     await sendPushToBusiness({ businessId: scope.businessId, storeId: scope.storeId }, { title: 'Aviso de transferencia', body: `Aviso: posible transferencia de $${hint.amount.toLocaleString('es-AR')} (sin confirmar)`, data: { transactionId: id } });
@@ -87,6 +87,6 @@ export const POST = withRateLimit(async (request: NextRequest) => {
   }
 }, { limiter: webhookRateLimiter, key: request => {
   const auth = request.headers.get('authorization') ?? 'anonymous';
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? 'payment-hint-rate-limit';
+  const key = process.env.PAYALERT_WEB_SSO_CLIENT_SECRET ?? 'payment-hint-rate-limit';
   return `payment-hint:${createHmac('sha256', key).update(auth).digest('hex')}:${request.nextUrl.pathname}`;
 } });

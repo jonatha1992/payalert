@@ -1,24 +1,25 @@
+import { beforeAll } from 'vitest'
+import { tenantDatabase, uuid } from '../database'
+let fixture: Awaited<ReturnType<typeof tenantDatabase>>
+beforeAll(async () => { fixture = await tenantDatabase() }, 30000)
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mock = vi.hoisted(() => ({
   apply: vi.fn(async () => {}),
   fetchTx: vi.fn(async (_c: unknown, id: string) => ({ externalReference: 'ref-1', externalId: id, amount: 5, currency: 'ARS', status: 'CONFIRMED' })),
   findConn: vi.fn(async () => ({ id: 'conn-1', provider: 'mercado_pago' })),
-  row: { data: { credentials_encrypted: 'enc' } as { credentials_encrypted: string } | null, error: null },
 }));
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/server/hubWebhook', () => ({ applyHubPayment: mock.apply }));
 vi.mock('@/lib/payments/secretBox', () => ({ decryptSecret: () => JSON.stringify({ access_token: 'tok' }) }));
 vi.mock('@/lib/payments/connectors', () => ({ getConnector: () => ({ fetchTransaction: mock.fetchTx }) }));
-vi.mock('@/lib/server/paymentsRepository', () => ({ SupabasePaymentsRepository: class { findConnectionById = mock.findConn; } }));
-vi.mock('@/lib/server/session', () => ({ getServiceClient: () => ({
-  from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => mock.row }) }) }),
-}) }));
+vi.mock('@/lib/server/paymentsRepository', () => ({ PostgresPaymentsRepository: class { findConnectionById = mock.findConn; } }));
+vi.mock('@/lib/server/session', () => ({ getServiceClient: () => fixture.store }));
 
 import { activeCheckCharge } from '@/lib/server/hubActiveCheck';
 
-const app = { id: 'app-1', connection_id: 'conn-1' } as never;
+const app = { id: 'app-1', connection_id: uuid(4) } as never;
 const charge = (id: string, status = 'pending') => ({ id, status, external_reference: 'ref-1' }) as never;
 const okFetch = vi.fn(async () => new Response(JSON.stringify({ results: [{ id: 111 }] }), { status: 200 }));
 

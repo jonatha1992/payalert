@@ -27,7 +27,7 @@ export async function authenticateClientApp(request: Request): Promise<AuthResul
   if (!match) return unauthorized();
 
   const apiKeyHash = createHash('sha256').update(match[1]).digest('hex');
-  const { data, error } = await getServiceClient().from('client_apps').select('*')
+  const { data, error } = await getServiceClient().table('client_apps').select('*')
     .eq('api_key_hash', apiKeyHash).eq('active', true).maybeSingle();
   if (error) throw error;
   const app = data as ApiKeyApp | null;

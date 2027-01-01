@@ -11,7 +11,7 @@ export async function POST(request: NextRequest) {
     const id = body && typeof body === 'object' && 'id' in body && typeof body.id === 'string' ? body.id : '';
     if (!id) return NextResponse.json({ error: 'invalid_event_id' }, { status: 400 });
     const db = getServiceClient();
-    const { data, error } = await db.from('webhook_events').select('id, connection_id, payment_connections!inner(business_id)')
+    const { data, error } = await db.table('webhook_events').select('id, connection_id, payment_connections!inner(business_id)')
       .eq('id', id).eq('status', 'DEAD').maybeSingle<{ id: string; connection_id: string; payment_connections: { business_id: string } }>();
     if (error) throw error;
     if (!data || data.payment_connections.business_id !== profile.businessId) return NextResponse.json({ error: 'not_found' }, { status: 404 });

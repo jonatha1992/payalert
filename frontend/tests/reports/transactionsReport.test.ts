@@ -1,4 +1,7 @@
-import { createClient } from '@supabase/supabase-js';
+import { testDatabase, uuid } from '../database';
+import { businesses, stores, transactions as movements } from '@/db/schema';
+import { beforeAll, afterEach } from 'vitest';
+import { DataQuery } from '@/lib/server/dataQuery';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { aggregateReport, type ReportMeasure } from '@/lib/server/reports/aggregate';
@@ -18,34 +21,36 @@ const rows = Array.from({ length: 2500 }, (_, index) => ({
   type: index < 2000 ? 'income' as const : 'expense' as const,
   amount: index < 2000 ? 0.1 : 0.3,
   category: index < 2000 ? 'Venta-online' : 'Operación',
-  store_id: index < 2000 ? 'first' : 'last',
+  store_id: index < 2000 ? uuid(3) : uuid(4),
   stores: { name: index < 2000 ? 'Centro' : 'Sur' },
-  created_at: index < 2000 ? '2026-12-15T13:00:00Z' : '2026-12-14T23:59:59.999Z',
+  created_at: new Date(Date.parse(index < 2000 ? '2026-12-15T13:00:00Z' : '2026-12-14T23:59:59.999Z') - index).toISOString(),
 }));
-const owner = { userId: 'owner', role: 'owner', businessId: 'session-business', assignedStoreId: null };
+const owner = { userId: 'owner', role: 'owner', businessId: uuid(1), assignedStoreId: null };
 const url = (params = '') => new NextRequest(`https://payalert.test/api/reports?startDate=2026-12-14&endDate=2026-12-15${params}`);
-const headers = { 'content-type': 'application/json' };
 
-function fixtureFetch(cap = 1000) {
-  return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const params = new URL(String(input)).searchParams;
-    const offset = Number(params.get('offset'));
-    const limit = Math.min(cap, Number(params.get('limit')));
-    if (new URL(String(input)).pathname.endsWith('/stores')) return Response.json([]);
-    if (offset >= rows.length) return Response.json({ code: 'PGRST103', message: 'Invalid range' }, { status: 416 });
-    const count = new Headers(init?.headers).get('prefer') === 'count=exact' ? rows.length : '*';
-    const data = rows.slice(offset, offset + limit);
-    return new Response(JSON.stringify(data), {
-      headers: { ...headers, 'content-range': `${offset}-${offset + data.length - 1}/${count}` },
-    });
-  });
+let fixtureDb: Awaited<ReturnType<typeof testDatabase>>;
+beforeAll(async () => {
+  fixtureDb = await testDatabase()
+  const { db } = fixtureDb
+  await db.insert(businesses).values([owner.businessId, uuid(2)].map(id => ({ id, name: id })))
+  await db.insert(stores).values([{ id: uuid(3), name: 'Centro' }, { id: uuid(4), name: 'Sur' }].map(store => ({ ...store, business_id: owner.businessId })))
+  for (let i = 0; i < rows.length; i += 250) {
+    await db.insert(movements).values(rows.slice(i, i + 250).map(row => ({ ...row, business_id: owner.businessId })))
+  }
+}, 60000)
+afterEach(() => { vi.restoreAllMocks() })
+function useFixture(cap = 1000) {
+  const { queries, store } = fixtureDb
+  session.client.mockReturnValue(store)
+  queries.length = 0
+  const limit = DataQuery.prototype.limit
+  vi.spyOn(DataQuery.prototype, 'limit').mockImplementation(function(this: InstanceType<typeof DataQuery>, n) {
+    return limit.call(this, Math.min(n, cap))
+  })
+  
+  return () => queries.filter(q => q.text.startsWith('select ') && !q.text.includes('count(*)'))
 }
-
-function useFixture(cap?: number) {
-  const fetch = fixtureFetch(cap);
-  session.client.mockReturnValue(createClient('https://fixture.test', 'fixture-key', { global: { fetch }, auth: { persistSession: false } }));
-  return fetch;
-}
+const offset = (q: { text: string; params: unknown[] }) => q.text.includes(' offset ') ? q.params.at(-1) : 0
 
 describe('financial reports', () => {
   beforeEach(() => {
@@ -64,7 +69,7 @@ describe('financial reports', () => {
       { category: 'Venta-online', type: 'income', amount: 200, count: 2000 },
       { category: 'Operación', type: 'expense', amount: 150, count: 500 },
     ]);
-    expect(result.storesBreakdown).toMatchObject([{ id: 'first', income: 200 }, { id: 'last', expenses: 150 }]);
+    expect(result.storesBreakdown).toMatchObject([{ id: uuid(3), income: 200 }, { id: uuid(4), expenses: 150 }]);
   });
 
   it('counts an empty interval and refuses to serve silently partial aggregates', async () => {
@@ -82,12 +87,13 @@ describe('financial reports', () => {
     expect(body.pagination).toEqual({ page: 1, pageSize: 50, total: 2500 });
     expect(body.summary.totalTransactions).toBe(2500);
     expect(body.transactions).toHaveLength(50);
-    const queries = fetch.mock.calls.map(([input]) => new URL(String(input)).searchParams);
-    expect(queries.every((query) => query.get('business_id') === 'eq.session-business'
-      && query.get('order') === 'created_at.desc,id.desc'
-      && query.getAll('created_at').includes('lt.2026-12-16T00:00:00.000Z'))).toBe(true);
-    const aggregateQueries = queries.filter((query) => !query.get('select')?.includes('description'));
-    expect(aggregateQueries.map((query) => query.get('offset'))).toEqual(['0', '800', '1600', '2400']);
+    const queries = fetch()
+    for (const q of queries) {
+      expect(q.params).toContain(owner.businessId)
+      expect(q.params).toContain('2026-12-16T00:00:00.000Z')
+      expect(q.text).toMatch(/order by .*"created_at" desc, .*"id" desc/)
+    }
+    expect(queries.filter(q => !q.text.includes('description')).map(offset)).toEqual([0, 800, 1600, 2400]);
   });
 
   it('returns the requested page and exact total without recomputing aggregates', async () => {
@@ -98,7 +104,7 @@ describe('financial reports', () => {
     expect(body.transactions).toHaveLength(100);
     expect(body.transactions[0].id).toBe('row-2400');
     expect(body).not.toHaveProperty('summary');
-    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch()).toHaveLength(1);
   });
 
   it('returns an empty out-of-range page without discarding the exact total', async () => {
@@ -110,7 +116,7 @@ describe('financial reports', () => {
   it.each(['page=0', 'page=1.5', 'page=1e5', 'page=2147483647', 'pageSize=0', 'pageSize=101'])('rejects %s before reading transactions', async (value) => {
     const fetch = useFixture();
     expect((await GET(url(`&${value}`))).status).toBe(400);
-    expect(fetch).not.toHaveBeenCalled();
+    expect(fetch()).toHaveLength(0);
   });
 
   it('streams all CSV rows, ignoring pagination, and escapes quoted fields and formulas', async () => {
@@ -123,8 +129,8 @@ describe('financial reports', () => {
     expect(lines[0]).toBe('Fecha,Tipo,Monto,Categoría,Descripción,Tienda');
     expect(lines[1]).toContain(`,"'=SUM(1,2)",`);
     expect(lines.slice(2).map((line) => Number(line.match(/Pago (\d+)/)?.[1]))).toEqual(Array.from({ length: 2499 }, (_, index) => index + 1));
-    expect(fetch.mock.calls.map(([input]) => new URL(String(input)).searchParams.get('offset'))).toEqual(['0', '1000', '2000']);
-    expect(fetch.mock.calls.every(([input]) => new URL(String(input)).searchParams.get('business_id') === 'eq.session-business')).toBe(true);
+    expect(fetch().map(offset)).toEqual([0, 1000, 2000])
+    expect(fetch().every(q => q.params.includes(owner.businessId))).toBe(true)
   });
 
   it('escapes commas, double quotes and embedded newlines in CSV text', async () => {
@@ -139,10 +145,10 @@ describe('financial reports', () => {
     session.profile.mockResolvedValueOnce(null).mockResolvedValueOnce({ ...owner, role: 'employee' });
     expect((await GET(url('&format=csv'))).status).toBe(401);
     expect((await GET(url('&format=csv'))).status).toBe(403);
-    expect(fetch).not.toHaveBeenCalled();
+    expect(fetch()).toHaveLength(0);
     const response = await GET(url('&format=csv&storeId=b75fd1b7-c611-428c-935c-7dbc0ff3a63b'));
     expect(response.status).toBe(403);
-    expect(fetch).toHaveBeenCalledOnce();
-    expect(new URL(String(fetch.mock.calls[0][0])).pathname).toBe('/rest/v1/stores');
+    expect(fetch()).toHaveLength(1);
+    expect(fetch()[0].text).toContain('from "stores"');
   });
 });

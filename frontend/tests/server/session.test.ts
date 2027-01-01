@@ -1,81 +1,35 @@
-import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, expect, it, vi } from 'vitest'
+import { NextRequest } from 'next/server'
+import { tenantDatabase, uuid } from '../database'
+import { users, web_sso_identities } from '@/db/schema'
+import { getSessionProfile } from '@/lib/server/session'
+import { webSsoStore } from '@/lib/server/webSsoStore'
 
-const mocks = vi.hoisted(() => ({
-  cookieUser: vi.fn(),
-  bearerUser: vi.fn(),
-  maybeSingle: vi.fn(),
-  eq: vi.fn(),
-  select: vi.fn(),
-  from: vi.fn(),
-  createClient: vi.fn(),
-  createServerClient: vi.fn(),
-}));
+let fixture: Awaited<ReturnType<typeof tenantDatabase>>
+vi.mock('@/lib/server/db', () => ({ getServiceClient: () => fixture.store }))
+beforeAll(async () => { fixture = await tenantDatabase() }, 30000)
 
-vi.mock('@supabase/ssr', () => ({ createServerClient: mocks.createServerClient }));
-vi.mock('@supabase/supabase-js', () => ({ createClient: mocks.createClient }));
-import { getSessionProfile } from '@/lib/server/session';
+it.each(['update', 'delete'])('rejects unfiltered %s before dispatch', async operation => {
+  fixture.queries.length = 0
+  const query = fixture.store.table('users')
+  const { error } = await (operation === 'delete' ? query.delete() : query.update({ role: 'admin' }))
+  expect(error?.message).toBe('Refusing to ' + operation + ' every row of users')
+  expect(fixture.queries).toHaveLength(0)
+})
 
-const row = { id: 'u1', role: 'owner', business_id: 'biz1', assigned_store_id: null };
+it('rejects malformed bearer without a lookup', async () => {
+  const req = new NextRequest('https://example.test/api/integrations', { headers: { authorization: 'Bearer invalid.jwt' } })
+  fixture.queries.length = 0
+  expect(await getSessionProfile(req)).toBeNull()
+  expect(fixture.queries).toHaveLength(0)
+})
 
-function makeRequest(authorization?: string) {
-  return new NextRequest('https://example.test/api/test', {
-    headers: authorization ? { authorization } : undefined,
-  });
-}
-
-describe('getSessionProfile', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://supabase.test';
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-key-test';
-    process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role-key-test';
-    mocks.createClient.mockImplementation((_url: string, key: string) =>
-      key === process.env.SUPABASE_SERVICE_ROLE_KEY
-        ? { from: mocks.from }
-        : { auth: { getUser: mocks.bearerUser } },
-    );
-    mocks.eq.mockReturnValue({ maybeSingle: mocks.maybeSingle });
-    mocks.select.mockReturnValue({ eq: mocks.eq });
-    mocks.from.mockReturnValue({ select: mocks.select });
-    mocks.maybeSingle.mockResolvedValue({ data: row });
-    mocks.createServerClient.mockReturnValue({ auth: { getUser: mocks.cookieUser } });
-    mocks.bearerUser.mockResolvedValue({ data: { user: { id: 'u1' } }, error: null });
-    mocks.cookieUser.mockResolvedValue({ data: { user: { id: 'u1' } } });
-  });
-
-  it('validates bearer JWT and loads the same profile', async () => {
-    const profile = await getSessionProfile(makeRequest('Bearer valid.jwt'));
-    expect(profile).toEqual({ userId: 'u1', role: 'owner', businessId: 'biz1', assignedStoreId: null });
-    expect(mocks.createClient).toHaveBeenCalledWith('https://supabase.test', 'anon-key-test', { auth: { persistSession: false } });
-    expect(mocks.bearerUser).toHaveBeenCalledWith('valid.jwt');
-    expect(mocks.createServerClient).not.toHaveBeenCalled();
-    expect(mocks.eq).toHaveBeenCalledWith('id', 'u1');
-  });
-
-  it('rejects invalid bearer without falling back to cookies', async () => {
-    mocks.bearerUser.mockResolvedValue({ data: { user: null }, error: new Error('invalid token') });
-    await expect(getSessionProfile(makeRequest('Bearer invalid.jwt'))).resolves.toBeNull();
-    expect(mocks.createServerClient).not.toHaveBeenCalled();
-    expect(mocks.from).not.toHaveBeenCalled();
-  });
-
-  it('uses the cookie session when Authorization is absent', async () => {
-    await expect(getSessionProfile(makeRequest())).resolves.toEqual({
-      userId: 'u1', role: 'owner', businessId: 'biz1', assignedStoreId: null,
-    });
-    expect(mocks.createServerClient).toHaveBeenCalledOnce();
-    expect(mocks.cookieUser).toHaveBeenCalledOnce();
-    expect(mocks.createClient).not.toHaveBeenCalled();
-  });
-
-  it('returns null when the authenticated user has no users row', async () => {
-    mocks.maybeSingle.mockResolvedValue({ data: null });
-    await expect(getSessionProfile(makeRequest('Bearer valid.jwt'))).resolves.toBeNull();
-  });
-
-  it('rejects an unknown role', async () => {
-    mocks.maybeSingle.mockResolvedValue({ data: { ...row, role: 'mystery' } });
-    await expect(getSessionProfile(makeRequest('Bearer valid.jwt'))).rejects.toThrow();
-  });
-});
+it('requires a linked user and a known role', async () => {
+  const store = webSsoStore(new AbortController().signal)
+  expect(await store.profile('missing')).toBeNull()
+  await fixture.db.insert(web_sso_identities).values({ control_apps_user_id: 'linked', payalert_user_id: uuid(3) })
+  expect(await store.profile('linked')).toMatchObject({ userId: uuid(3), role: 'owner', businessId: uuid(1) })
+  await fixture.client.exec('ALTER TABLE users DROP CONSTRAINT users_role_check')
+  await fixture.db.update(users).set({ role: 'mystery' })
+  await expect(store.profile('linked')).rejects.toThrow()
+})

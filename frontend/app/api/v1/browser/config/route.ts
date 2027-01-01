@@ -13,7 +13,7 @@ const patchCors = (origin: string) => ({ ...corsHeaders(origin), 'Access-Control
 export async function PATCH(request: NextRequest) {
   const origin = request.headers.get('origin'); let app: Awaited<ReturnType<typeof loadClientApp>> = null; const auditContext: { email?: string } = {};
   const audit = async (etapa: string, code: string, status: number, extra: Record<string, unknown> = {}) => {
-    try { await getServiceClient().from('audit_logs').insert({ action: 'browser_deposit_update', entity_type: 'client_app', entity_id: app?.id ?? null, business_id: app?.business_id ?? null, user_id: null, new_data: { etapa, code, status, email: masked(auditContext.email), origin, ...extra }, ip_address: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null, user_agent: request.headers.get('user-agent') }); }
+    try { await getServiceClient().table('audit_logs').insert({ action: 'browser_deposit_update', entity_type: 'client_app', entity_id: app?.id ?? null, business_id: app?.business_id ?? null, user_id: null, new_data: { etapa, code, status, email: masked(auditContext.email), origin, ...extra }, ip_address: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null, user_agent: request.headers.get('user-agent') }); }
     catch (error) { console.error('[browser/config] etapa=bitacora reason=insert_failed', error); }
   };
   const fail = async (etapa: string, code: string, message: string, status: number, allowed = false) => {
@@ -35,7 +35,7 @@ export async function PATCH(request: NextRequest) {
   if (!(app.owner_emails ?? []).map((v) => v.toLowerCase()).includes(identity.email)) return fail('owner', 'not_owner', 'Solo la dueña puede cambiar la seña', 403, true);
   const deposit = body.deposit;
   if (typeof deposit !== 'number' || !Number.isInteger(deposit) || deposit < 1 || deposit > 1_000_000) return fail('body', 'invalid_deposit', 'La seña debe ser un número entero entre $1 y $1.000.000', 400, true);
-  const { error } = await getServiceClient().from('client_apps').update({ deposit_default: deposit }).eq('id', app.id);
+  const { error } = await getServiceClient().table('client_apps').update({ deposit_default: deposit }).eq('id', app.id);
   if (error) return fail('db', 'db_error', 'No pudimos guardar la seña.', 500, true);
   await audit('complete', 'ok', 200, { old_deposit: app.deposit_default, new_deposit: deposit });
   return NextResponse.json({ deposit }, { headers: patchCors(origin) });

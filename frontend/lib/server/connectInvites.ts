@@ -8,7 +8,7 @@ export async function createConnectInvite(appId: string, requestUrl: string) {
   const token = 'ci_' + randomBytes(32).toString('base64url');
   const tokenHash = createHash('sha256').update(token).digest('hex');
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-  const { error } = await db.from('connect_invites').insert({ client_app_id: appId, token_hash: tokenHash, expires_at: expiresAt });
+  const { error } = await db.table('connect_invites').insert({ client_app_id: appId, token_hash: tokenHash, expires_at: expiresAt });
   if (error) {
     if (['42P01', 'PGRST205'].includes(error.code ?? '') || /connect_invites|schema cache/i.test(error.message ?? '')) {
       throw new ConnectInviteError('No se pueden generar invitaciones: faltan las migraciones 021_connect_invites/022 en la base de datos.');

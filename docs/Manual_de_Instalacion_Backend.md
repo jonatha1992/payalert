@@ -1,63 +1,46 @@
-# Manual de Configuración y Despliegue del Backend (PayAlert)
+# Instalación de la base y los accesos
 
-Este documento detalla los pasos para configurar el backend (Supabase) y verificar la conexión con el frontend.
+## 1. Base de datos
 
-## 1. Configuración de Supabase
+PayAlert usa PostgreSQL 17 propio. En Docker Compose, el servicio `db` la crea y el servicio `migrate` aplica las migraciones antes de iniciar la aplicación.
 
-El sistema utiliza Supabase como Backend-as-a-Service (BaaS). Sigue estos pasos para inicializar el proyecto:
-
-1.  Crea una cuenta en [supabase.com](https://supabase.com) y un nuevo proyecto.
-2.  Obtén las credenciales del proyecto en **Settings > API**:
-    *   **Project URL** (`NEXT_PUBLIC_SUPABASE_URL`)
-    *   **anon key** (`NEXT_PUBLIC_SUPABASE_ANON_KEY`)
-
-## 2. Configuración de Variables de Entorno
-
-Asegúrate de tener un archivo `.env.local` en la carpeta `frontend/` con el siguiente contenido:
-
-```env
-NEXT_PUBLIC_SUPABASE_URL=https://tu-proyecto.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=tu-anon-key-larga
-```
-
-> **Nota:** Reemplaza los valores con tus credenciales reales.
-
-## 3. Creación de la Base de Datos
-
-Para que el sistema funcione, debes crear las tablas necesarias en PostgreSQL.
-
-1.  Ve al **SQL Editor** en el dashboard de Supabase.
-2.  Copia el contenido del archivo `docs/database_schema.sql` de este repositorio.
-3.  Pega el código en el editor y haz clic en **Run**.
-
-Esto creará la tabla `businesses` y configurará las políticas de seguridad (RLS).
-
-## 4. Verificación y Datos de Prueba
-
-Hemos incluído scripts automáticos para validar la conexión y cargar datos de prueba.
-
-### Validar Conexión
-
-Ejecuta el siguiente comando desde la carpeta `frontend/`:
+Fuera de Compose, desde `frontend/` y con `DATABASE_URL` definida:
 
 ```bash
-# Requiere Node.js v20.6.0+
-node --env-file=.env.local scripts/test-db.js
+npm run db:migrate
 ```
 
-Si la conexión es exitosa, verás un mensaje verde. Si falla porque falta la tabla, te lo indicará.
+## 2. SSO de Control Apps
 
-### Cargar Datos de Prueba (Seed)
+Registrar el cliente en Control Apps y definir:
 
-Para poblar la base de datos con negocios ficticios, ejecuta:
+| Variable | Valor |
+|---|---|
+| `PAYALERT_WEB_SSO_ORIGIN` | Origen público de PayAlert |
+| `PAYALERT_WEB_SSO_PROVIDER_ORIGIN` | Origen de Control Apps |
+| `PAYALERT_WEB_SSO_CLIENT_ID` | ID del cliente |
+| `PAYALERT_WEB_SSO_CLIENT_SECRET` | Secreto del cliente |
 
-```bash
-node --env-file=.env.local scripts/seed-db.js
+Los orígenes deben ser HTTPS (HTTP solo en loopback), sin ruta. Si falta alguna, el ingreso responde 503.
+
+## 3. Alta de accesos
+
+Cada persona necesita las dos cosas:
+
+1. Un usuario en `users` con rol `admin`, `owner` o `employee` y, salvo `admin`, su negocio. Los empleados se crean desde el panel del dueño.
+2. Un vínculo en `web_sso_identities` con el ID de su cuenta de Control Apps.
+
+El vínculo se carga a mano en la base:
+
+```sql
+INSERT INTO web_sso_identities (control_apps_user_id, payalert_user_id)
+VALUES ('<id-en-control-apps>', '<id-en-users>');
 ```
 
-Esto insertará 3 negocios de prueba (`Tienda Central`, `Sucursal Norte`, etc.) para que puedas probar el dashboard inmediatamente.
+No vincular por coincidencia de correo.
 
-## 5. Solución de Problemas
+## 4. Problemas frecuentes
 
-*   **Error "Could not find the table"**: Significa que no ejecutaste el script SQL del paso 3.
-*   **Error de credenciales**: Verifica que el `.env.local` tenga la URL y Key correctas.
+- **503 al ingresar:** falta o es inválida una variable `PAYALERT_WEB_SSO_*`, o Control Apps no responde.
+- **"No se autorizó la solicitud":** la cuenta no está vinculada, o el origen no coincide con `PAYALERT_WEB_SSO_ORIGIN`.
+- **Error de base:** revisar `DATABASE_URL` y que el servicio `migrate` haya terminado bien.

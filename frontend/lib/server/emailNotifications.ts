@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DataStore } from '@/lib/server/dataStore';
 import type { Provider } from '@/lib/payments/types';
 import { getCorreoCentralClient, type CorreoCentralClient } from '@/lib/server/correoCentral';
 import { getServiceClient } from '@/lib/server/session';
@@ -17,7 +17,7 @@ export interface PaymentEmailNotification {
 }
 
 export interface EmailNotificationDeps {
-  db?: SupabaseClient;
+  db?: DataStore;
   client?: CorreoCentralClient;
   appUrl?: string;
 }
@@ -103,11 +103,11 @@ function buildPaymentEmailContent(notification: PaymentEmailNotification, appUrl
 }
 
 async function resolveEmailRecipients(
-  db: SupabaseClient,
+  db: DataStore,
   target: PaymentEmailTarget,
 ): Promise<Array<{ id: string; email: string }>> {
   const { data: users, error } = await db
-    .from('users')
+    .table('users')
     .select('id, email, role, assigned_store_id')
     .eq('business_id', target.businessId);
   if (error) throw error;
@@ -119,7 +119,7 @@ async function resolveEmailRecipients(
   if (!scoped.length) return [];
 
   const { data: preferences, error: prefsError } = await db
-    .from('user_notification_preferences')
+    .table('user_notification_preferences')
     .select('user_id, email_enabled')
     .eq('business_id', target.businessId)
     .in('user_id', scoped.map((user) => user.id));

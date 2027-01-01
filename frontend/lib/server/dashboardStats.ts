@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DataStore } from '@/lib/server/dataStore';
 import { reportBatches, type FetchPage } from './reports/batches';
 import { ScopeError } from './scope';
 
@@ -60,7 +60,7 @@ function amounts({ income, expenses }: Totals) {
 }
 
 export async function readDashboardStats(
-  db: SupabaseClient,
+  db: DataStore,
   businessId: string,
   storeId: string | null,
   params: URLSearchParams,
@@ -74,7 +74,7 @@ export async function readDashboardStats(
   if (start > end) throw new ScopeError('Rango de fechas inválido', 400);
 
   function query<Columns extends string>(columns: Columns, from: string, until: string, exact = false) {
-    const scoped = db.from('transactions').select(columns, exact ? { count: 'exact' } : undefined)
+    const scoped = db.table('transactions').select(columns, exact ? { count: 'exact' } : undefined)
       .eq('business_id', businessId).neq('status', 'pending')
       .gte('created_at', from).lt('created_at', until)
       .order('created_at', { ascending: false }).order('id', { ascending: false }).abortSignal(signal);
@@ -84,7 +84,7 @@ export async function readDashboardStats(
   function fetchBatches(columns: string, start: string, end: string): FetchPage<Measure> {
     return async (from, to) => {
       const { data, error, count } = await query(columns, start, end, from === 0).range(from, to)
-        .overrideTypes<Measure[], { merge: false }>();
+        .returns<Measure[]>();
       if (error) throw error;
       return { rows: data ?? [], total: count };
     };
@@ -96,7 +96,7 @@ export async function readDashboardStats(
     aggregate(fetchBatches(CURRENT_COLUMNS, from, until)),
     aggregate(fetchBatches(PREVIOUS_COLUMNS, midnight(firstDay, -1), midnight(lastDay, 0))),
     query(RECENT_COLUMNS, from, until).limit(10),
-    db.from('stores').select('id,name').eq('business_id', businessId).abortSignal(signal),
+    db.table('stores').select('id,name').eq('business_id', businessId).abortSignal(signal),
   ]);
   if (recent.error) throw recent.error;
   if (stores.error) throw stores.error;

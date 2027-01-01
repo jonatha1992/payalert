@@ -9,10 +9,10 @@ import type { ClientApp } from '@/lib/server/clientApps';
 export async function createBrowserCharge(app: ClientApp, bookingId: string, amount: number, payerName?: string, requestOrigin?: string | null): Promise<{ init_point: string; status: 'pending' }> {
   if (!app.connection_id) throw new Error('not_connected');
   const db = getServiceClient();
-  const { data: settings, error: settingsError } = await db.from('client_apps').select('fee_type,fee_value').eq('id', app.id).maybeSingle();
+  const { data: settings, error: settingsError } = await db.table('client_apps').select('fee_type,fee_value').eq('id', app.id).maybeSingle();
   const fee = computeFee(amount, settingsError ? undefined : settings?.fee_type, settingsError ? undefined : settings?.fee_value);
   if ('error' in fee) throw new Error(fee.error);
-  const { data: connection, error } = await db.from('payment_connections').select('provider,status,credentials_encrypted').eq('id', app.connection_id).eq('business_id', app.business_id).maybeSingle();
+  const { data: connection, error } = await db.table('payment_connections').select('provider,status,credentials_encrypted').eq('id', app.connection_id).eq('business_id', app.business_id).maybeSingle();
   if (error || !connection || !['mercadopago','mercado_pago'].includes(String(connection.provider).toLowerCase()) || !['active','connected'].includes(String(connection.status).toLowerCase())) throw new Error('not_connected');
   const credentials = JSON.parse(decryptSecret(connection.credentials_encrypted)) as { access_token?: string };
   const token = credentials.access_token?.trim();
@@ -53,7 +53,7 @@ export async function createBrowserCharge(app: ClientApp, bookingId: string, amo
     await updateCreatingCharge(claim.charge.id, { status: 'pending', preference_id: p.id, init_point: p.init_point });
     return { init_point: p.init_point, status: 'pending' };
   } catch (error) {
-    await db.from('hub_charges').delete().eq('id', claim.charge.id).eq('status', 'creating');
+    await db.table('hub_charges').delete().eq('id', claim.charge.id).eq('status', 'creating');
     throw error;
   }
 }

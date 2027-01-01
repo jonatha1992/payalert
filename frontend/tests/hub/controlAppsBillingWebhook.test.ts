@@ -1,3 +1,9 @@
+import { beforeAll } from 'vitest'
+import { tenantDatabase, uuid } from '../database'
+let fixture: Awaited<ReturnType<typeof tenantDatabase>>
+beforeAll(async () => { fixture = await tenantDatabase() }, 30000)
+import { hub_charges, client_apps } from '@/db/schema'
+import { eq } from 'drizzle-orm'
 import { createHmac } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { notifyControlAppsBilling, parseSubscriptionTarget, signControlAppsPayload } from '@/lib/server/controlAppsBillingWebhook';
@@ -128,11 +134,15 @@ function configureWebhook() {
 }
 
 describe('Hub billing dispatch', () => {
-  const payment = { externalReference: 'hub-ref', externalId: 'mp-new', amount: charge.amount, currency: 'ARS', occurredAt: '2026-12-26T00:00:00Z' };
+  const payment = { externalReference: 'hub-ref', externalId: 'mp-new', amount: Math.round(charge.amount), currency: 'ARS', occurredAt: '2026-12-26T00:00:00Z' };
 
-  function paymentDb(row: { expires_at: string }) {
-    const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: row, error: null }) };
-    return { from: () => query } as unknown as Parameters<typeof applyHubPayment>[1];
+  async function paymentDb(row: { expires_at: string }) {
+    await fixture.db.delete(hub_charges)
+    await fixture.db.update(client_apps).set({ slug: 'hub-app' }).where(eq(client_apps.id, uuid(5)))
+    await fixture.db.insert(hub_charges).values({ id: uuid(7), client_app_id: uuid(5), amount: payment.amount,
+      booking_id: charge.booking_id, payer_ref: charge.payer_ref, expires_at: row.expires_at,
+      external_reference: payment.externalReference, idempotency_key: 'billing' })
+    return fixture.store
   }
 
   it.each([
@@ -143,8 +153,8 @@ describe('Hub billing dispatch', () => {
     const fetchImpl = configureWebhook().mockResolvedValue(new Response(null, { status: 204 }));
     transitionCharge.mockResolvedValue({ id: charge.id });
 
-    await applyHubPayment({ ...payment, status }, paymentDb({ ...charge, expires_at }));
-    expect(transitionCharge).toHaveBeenCalledExactlyOnceWith(charge.id, 'pending', next, { payment_id: payment.externalId, last_error: null });
+    await applyHubPayment({ ...payment, status }, await paymentDb({ ...charge, expires_at }));
+    expect(transitionCharge).toHaveBeenCalledExactlyOnceWith(uuid(7), 'pending', next, { payment_id: payment.externalId, last_error: null });
     if (!sends) {
       expect(fetchImpl).not.toHaveBeenCalled();
       return;
@@ -159,16 +169,14 @@ describe('Hub billing dispatch', () => {
   it('does not dispatch an approval after losing the CAS transition', async () => {
     const fetchImpl = configureWebhook();
     const row = { ...charge, status: 'pending' };
-    transitionCharge.mockImplementation(async () => { row.status = 'approved'; return null; });
+    transitionCharge.mockImplementation(async () => { await fixture.db.update(hub_charges).set({ status: 'approved' }); return null; });
 
-    await applyHubPayment({ ...payment, status: 'CONFIRMED' }, paymentDb(row));
+    await applyHubPayment({ ...payment, status: 'CONFIRMED' }, await paymentDb(row));
     expect(transitionCharge).toHaveBeenCalledTimes(1);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  const refundRow = { ...charge, status: 'refunding' } as Parameters<typeof completeRefund>[0];
-  const single = async () => ({ data: { credentials_encrypted: 'sealed' }, error: null });
-  const refundDb = { from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ single }) }) }) }) };
+  const refundRow = { ...charge, client_apps: { ...charge.client_apps, connection_id: uuid(4), business_id: uuid(1) }, status: 'refunding' } as Parameters<typeof completeRefund>[0];
 
   it.each([
     [200, 'approved', 'approved', true], [422, 'rejected', 'rejected', false], [200, 'pending', 'uncertain', false],
@@ -177,7 +185,7 @@ describe('Hub billing dispatch', () => {
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
     transitionCharge.mockResolvedValue({ id: charge.id });
 
-    await expect(completeRefund(refundRow, refundDb)).resolves.toBe(result);
+    await expect(completeRefund(refundRow, fixture.store)).resolves.toBe(result);
     expect(fetchImpl).toHaveBeenCalledTimes(sends ? 2 : 1);
     if (!sends) return;
     expect(transitionCharge).toHaveBeenCalledExactlyOnceWith(charge.id, 'refunding', 'refunded', { last_error: null });
@@ -192,7 +200,7 @@ describe('Hub billing dispatch', () => {
     const fetchImpl = configureWebhook().mockResolvedValueOnce(new Response('{"status":"approved"}'));
     transitionCharge.mockResolvedValue(null);
 
-    await expect(completeRefund(refundRow, refundDb)).rejects.toThrow('refund_charge_transition_lost');
+    await expect(completeRefund(refundRow, fixture.store)).rejects.toThrow('refund_charge_transition_lost');
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });

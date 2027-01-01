@@ -20,7 +20,7 @@ async function postDevice(request: NextRequest) {
     const parsed = deviceSchema.safeParse(await request.json());
     if (!parsed.success) return NextResponse.json({ error: 'Dispositivo inválido.' }, { status: 400 });
     const now = new Date().toISOString();
-    const { error } = await getServiceClient().from('device_push_tokens').upsert({ business_id: scope.businessId,
+    const { error } = await getServiceClient().table('device_push_tokens').upsert({ business_id: scope.businessId,
       user_id: scope.userId, platform: parsed.data.platform, expo_push_token: parsed.data.expoPushToken,
       device_label: parsed.data.deviceLabel ?? null, last_seen_at: now, revoked_at: null }, { onConflict: 'expo_push_token' });
     if (error) throw error;
@@ -40,7 +40,7 @@ async function deleteDevice(request: NextRequest) {
     const scope = resolveScope(profile, {});
     const parsed = revokeSchema.safeParse(await request.json());
     if (!parsed.success) return NextResponse.json({ error: 'Token inválido.' }, { status: 400 });
-    const { error } = await getServiceClient().from('device_push_tokens').update({ revoked_at: new Date().toISOString() })
+    const { error } = await getServiceClient().table('device_push_tokens').update({ revoked_at: new Date().toISOString() })
       .eq('expo_push_token', parsed.data.expoPushToken).eq('user_id', scope.userId).eq('business_id', scope.businessId).is('revoked_at', null);
     if (error) throw error;
     logStructured('push_device_revoked', { userId: scope.userId, businessId: scope.businessId });

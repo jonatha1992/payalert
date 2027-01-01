@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+
 
 export type RateLimitResult = { allowed: boolean; remaining: number; retryAfter: number };
 export interface RateLimiter { check(key: string): Promise<RateLimitResult> }
@@ -20,7 +20,7 @@ export class MemoryRateLimiter implements RateLimiter {
   }
 }
 
-export class SupabaseRateLimiter implements RateLimiter {
+export class PostgresRateLimiter implements RateLimiter {
   private readonly fallback: MemoryRateLimiter;
   private readonly rpc: RateLimitRpc | null;
   private readonly config: RateLimitConfig;
@@ -44,15 +44,11 @@ export class SupabaseRateLimiter implements RateLimiter {
 }
 
 function createDistributedLimiter(config: RateLimitConfig): RateLimiter {
-  let rpc: RateLimitRpc | null = null;
-  try {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (url && key) {
-      const client = createClient(url, key, { auth: { persistSession: false } });
-      rpc = async (rateKey, windowSeconds, limit) => client.rpc('rate_limit_hit', { p_key: rateKey, p_window_seconds: windowSeconds, p_limit: limit });
-    }
-  } catch { console.error(JSON.stringify({ event: 'rate_limit_client_unavailable' })); }
-  return new SupabaseRateLimiter(config, rpc);
+  const rpc: RateLimitRpc | null = process.env.DATABASE_URL ? async (key, seconds, limit) => {
+    const { getServiceClient } = await import('../server/db');
+    return getServiceClient().hit(key, seconds, limit);
+  } : null;
+  return new PostgresRateLimiter(config, rpc);
 }
 
 export const webhookRateLimiter = createDistributedLimiter({ maxRequests: 100, windowMs: 60_000 });

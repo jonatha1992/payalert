@@ -1,31 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
 
-// Fake Supabase: an attacker-reachable DB with one active Ualá token and no expected order.
-const db = vi.hoisted(() => {
-  const writes: Array<{ table: string; op: string }> = [];
-  const rows: Record<string, unknown> = { payment_tokens: { business_id: 'victim-business' } };
-  function builder(table: string) {
-    const result = () => Promise.resolve({ data: rows[table] ?? null, error: null });
-    const chain: Record<string, unknown> = {};
-    for (const method of ['select', 'eq', 'in', 'limit', 'order', 'is', 'gte', 'lte']) chain[method] = () => chain;
-    for (const op of ['insert', 'upsert', 'update', 'delete']) {
-      chain[op] = () => { writes.push({ table, op }); return chain; };
-    }
-    chain.single = result;
-    chain.maybeSingle = result;
-    chain.then = (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) => result().then(resolve, reject);
-    return chain;
-  }
-  const client = {
-    from: (table: string) => builder(table),
-    rpc: () => Promise.resolve({ data: null, error: new Error('rpc unavailable in test') }),
-  };
-  return { writes, client };
-});
-
-vi.mock('server-only', () => ({}));
-vi.mock('@supabase/supabase-js', () => ({ createClient: vi.fn(() => db.client) }));
+import { testDatabase, uuid } from '../database';
+import { businesses, payment_tokens, transactions, webhook_events } from '@/db/schema';
+const getServiceClient = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/server/session', () => ({ getServiceClient }));
 
 import { POST } from '@/app/api/webhooks/uala/route';
 
@@ -39,19 +18,20 @@ function unsignedPayment(): NextRequest {
 }
 
 beforeEach(() => {
-  db.writes.length = 0;
-  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://supabase.test');
-  vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'service-role-test');
   vi.stubEnv('UALA_WEBHOOK_SECRET', '');
 });
 
 describe('Ualá webhook route', () => {
   it('does not record a payment from an unsigned body that matches no order PayAlert created', async () => {
+    const { db, store } = await testDatabase()
+    getServiceClient.mockReturnValue(store)
+    await db.insert(businesses).values({ id: uuid(1), name: 'A' })
+    await db.insert(payment_tokens).values({ business_id: uuid(1), provider: 'uala', token_value: 'fixture' })
     const response = await POST(unsignedPayment(), undefined);
 
-    expect(db.writes.filter((write) => write.table === 'transactions')).toEqual([]);
-    expect(db.writes.filter((write) => write.table === 'webhook_events')).toEqual([]);
+    expect(await db.select().from(transactions)).toEqual([]);
+    expect(await db.select().from(webhook_events)).toEqual([]);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ received: true });
-  });
+  }, 30000);
 });

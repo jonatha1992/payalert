@@ -1,9 +1,8 @@
-﻿'use client';
+'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import { useStorePaymentPolling } from '@/hooks/useStorePaymentPolling';
-import { supabase } from '@/lib/supabaseClient';
 import { pageApi } from '@/lib/ui/pageApi';
 import audioManager from '@/lib/audioManager';
 import { isToastEnabled } from '@/lib/notificationPreferences';
@@ -90,7 +89,7 @@ export default function TerminalPage() {
 }
 
 function Terminal({ role, storeId }: { role: 'owner' | 'admin' | 'employee'; storeId?: string }) {
-    const { webSso, profile } = useAuth();
+    const { profile } = useAuth();
     const [feed, setFeed] = useState<FeedItem[]>([]);
     const [storeName, setStoreName] = useState(storeId ? 'Cargando tienda...' : role === 'employee' ? 'Sin tienda asignada' : 'Terminal');
     const [connections, setConnections] = useState<ConnectionView[]>([]);
@@ -109,7 +108,7 @@ function Terminal({ role, storeId }: { role: 'owner' | 'admin' | 'employee'; sto
         void audioManager.playPaymentNotification();
     };
 
-    useStorePaymentPolling(webSso && storeId && profile ? { businessId: profile.business_id, storeId } : null, (rows, previous) => {
+    useStorePaymentPolling(storeId && profile ? { businessId: profile.business_id, storeId } : null, (rows, previous) => {
         const previousStatus = new Map(previous?.map(row => [row.id, row.status]));
         const changed = rows.filter(row => row.status !== previousStatus.get(row.id));
         if (!changed.length && previous?.length === rows.length) return;
@@ -206,36 +205,6 @@ function Terminal({ role, storeId }: { role: 'owner' | 'admin' | 'employee'; sto
         return () => { controller.abort(); window.clearInterval(timer); };
     }, [activeId, activeStatus, busy]);
 
-    useEffect(() => {
-        if (webSso || !storeId) return;
-        const channel = supabase.channel('store-events').on('postgres_changes', {
-            event: '*', schema: 'public', table: 'transactions', filter: `store_id=eq.${storeId}`,
-        }, payload => {
-            if (payload.eventType === 'DELETE') return;
-            const row = payload.new;
-            const providerStatus = row.provider_status;
-            const confirmed = providerStatus === 'CONFIRMED';
-            const status = providerStatus ? (confirmed ? 'completed' : String(providerStatus)) : String(row.status || 'pending');
-            const newItem: FeedItem = {
-                id: String(row.id),
-                amount: Number(row.amount),
-                reference: typeof row.metadata?.external_reference === 'string' ? row.metadata.external_reference : null,
-                created_at: row.occurred_at || row.created_at,
-                status,
-                confirmed,
-                provider: String(row.provider || ''),
-            };
-            setFeed(previous => [newItem, ...previous.filter(item => item.id !== newItem.id)].slice(0, 50));
-            setRefresh(previous => previous + 1);
-            if (confirmed && (payload.eventType === 'INSERT' || payload.old.provider_status !== 'CONFIRMED')) {
-                playSound();
-                if (isToastEnabled()) {
-                    toast.success(`Pago recibido: ${money(newItem.amount)}`);
-                }
-            }
-        }).subscribe();
-        return () => { void supabase.removeChannel(channel); };
-    }, [storeId, webSso]);
 
     const receiveCharge = (charge: ExpectedPaymentView) => {
         setActiveCharge(charge);

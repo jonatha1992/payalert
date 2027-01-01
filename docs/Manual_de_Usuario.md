@@ -33,7 +33,7 @@ PayAlert funciona como una **Progressive Web App (PWA)**, lo que significa que p
 ### 2. Inicio de Sesión
 
 1. **Accede a la aplicación** desde tu navegador o app instalada
-2. **Ingresa tus credenciales**:
+2. **Ingresa las credenciales de tu cuenta TecnoFusion**:
    - Correo electrónico
    - Contraseña
 3. **Haz clic en "Ingresar"**
@@ -207,7 +207,7 @@ PayAlert utiliza **Web Push API** para enviarte notificaciones incluso cuando la
 
 ### Seguridad
 
-1. **Cambiar contraseña** regularmente
+1. **Cambiar la contraseña** de tu cuenta TecnoFusion regularmente
 2. **Cerrar sesión** en dispositivos compartidos
 3. **Revisar actividad** reciente de tu cuenta
 
@@ -246,7 +246,6 @@ Si encuentras un problema que no puedes resolver:
 
 - **IPN (Instant Payment Notification)**: Notificación instantánea de pago desde el gateway
 - **PWA (Progressive Web App)**: Aplicación web que funciona como app nativa
-- **RLS (Row Level Security)**: Seguridad a nivel de fila en la base de datos
 - **Webhook**: URL que recibe notificaciones automáticas
 - **Token de acceso**: Credencial para conectarse a APIs de pago
 - **Balance neto**: Ingresos totales menos egresos totales

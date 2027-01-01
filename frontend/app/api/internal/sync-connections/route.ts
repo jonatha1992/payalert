@@ -10,7 +10,7 @@ import { encryptSecret } from '@/lib/payments/secretBox';
 import { ensureFreshCredentials } from '@/lib/payments/tokenRefresh';
 import { authorizeCron } from '@/lib/server/cronAuth';
 import { recordAuditEvent } from '@/lib/server/audit';
-import { CONNECTION_COLUMNS, SupabasePaymentsRepository, toConnection, type ConnectionRow } from '@/lib/server/paymentsRepository';
+import { CONNECTION_COLUMNS, PostgresPaymentsRepository, toConnection, type ConnectionRow } from '@/lib/server/paymentsRepository';
 import { getServiceClient } from '@/lib/server/session';
 import { logStructured } from '@/lib/server/structuredLog';
 import type { NormalizedTransaction, WebhookRequest } from '@/lib/payments/types';
@@ -33,7 +33,7 @@ async function handler(request: NextRequest) {
     const kinds: PaymentKindCounts = {};
     const result = await runAutomaticSync({ maxConnections: MAX_CONNECTIONS, budgetMs: BUDGET_MS,
       listConnections: async limit => {
-        const { data, error } = await db.from('payment_connections').select(`${CONNECTION_COLUMNS}, last_sync_at`)
+        const { data, error } = await db.table('payment_connections').select(`${CONNECTION_COLUMNS}, last_sync_at`)
           .eq('provider', 'mercado_pago').in('status', ['CONNECTED', 'DEGRADED']).order('last_sync_at', { ascending: true, nullsFirst: true }).limit(limit);
         if (error) throw error;
         return (data ?? []).map(row => ({ ...toConnection(row as ConnectionRow),
@@ -44,18 +44,18 @@ async function handler(request: NextRequest) {
         const connection = oauth ? await ensureFreshCredentials(rawConnection, {
           refresh: token => refreshAccessToken(token, oauth),
           persist: async (selected, credentials) => {
-            const { error } = await db.from('payment_connections').update({ credentials_encrypted: encryptSecret(JSON.stringify(credentials)),
+            const { error } = await db.table('payment_connections').update({ credentials_encrypted: encryptSecret(JSON.stringify(credentials)),
               status: 'CONNECTED', last_error: null }).eq('id', selected.id).eq('business_id', selected.businessId);
             if (error) throw error;
           },
           markReauthRequired: async selected => {
-            await db.from('payment_connections').update({ status: 'REAUTH_REQUIRED', last_error: 'oauth_refresh_failed',
+            await db.table('payment_connections').update({ status: 'REAUTH_REQUIRED', last_error: 'oauth_refresh_failed',
               updated_at: new Date().toISOString() }).eq('id', selected.id).eq('business_id', selected.businessId);
           },
         }) : rawConnection;
         const connector = getConnector(connection.provider);
         if (!connector.listRecentTransactions) throw new Error('sync_not_supported');
-        const repo = new SupabasePaymentsRepository(db);
+        const repo = new PostgresPaymentsRepository(db);
         return syncConnectionPayments(connection, {
           listTransactions: async selected => {
             const found = await connector.listRecentTransactions!(selected, since);
@@ -70,7 +70,7 @@ async function handler(request: NextRequest) {
             return ingested.outcome === 'processed' ? 'processed' : ingested.outcome === 'duplicate' ? 'duplicate' : 'failed';
           },
           recordFreshness: async (selected, timestamp) => {
-            const { error } = await db.from('payment_connections').update({ last_sync_at: timestamp,
+            const { error } = await db.table('payment_connections').update({ last_sync_at: timestamp,
               last_sync_source: 'automatic_provider_sync', updated_at: timestamp }).eq('id', selected.id).eq('business_id', selected.businessId);
             if (error) throw error;
           },

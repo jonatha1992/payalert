@@ -7,17 +7,13 @@ Esta documentación describe todos los endpoints disponibles en la API de PayAle
 ### Base URL
 
 ```
-Producción: https://payalert.com/api
+Producción: https://payalert.tecnofusion.dev/api
 Desarrollo: http://localhost:3000/api
 ```
 
 ### Autenticación
 
-Todos los endpoints requieren autenticación mediante JWT token en el header `Authorization`:
-
-```
-Authorization: Bearer <jwt_token>
-```
+La web usa la cookie de sesión del SSO de Control Apps. La app móvil envía `Authorization: Bearer <token>` en las rutas habilitadas. Webhooks, cron y Hub API tienen su propia autenticación.
 
 ### Formatos
 
@@ -39,69 +35,10 @@ Authorization: Bearer <jwt_token>
 
 ### Autenticación
 
-#### POST /api/auth/login
-
-Inicia sesión de usuario.
-
-**Request:**
-
-```json
-{
-  "email": "usuario@ejemplo.com",
-  "password": "contraseña_segura"
-}
-```
-
-**Response (200):**
-
-```json
-{
-  "user": {
-    "id": "uuid",
-    "email": "usuario@ejemplo.com",
-    "role": "owner",
-    "business_id": "uuid"
-  },
-  "session": {
-    "access_token": "jwt_token",
-    "refresh_token": "refresh_token",
-    "expires_at": 1638360000
-  }
-}
-```
-
-#### POST /api/auth/logout
-
-Cierra la sesión del usuario.
-
-**Response (200):**
-
-```json
-{
-  "message": "Sesión cerrada exitosamente"
-}
-```
-
-#### POST /api/auth/refresh
-
-Renueva el token de acceso.
-
-**Request:**
-
-```json
-{
-  "refresh_token": "refresh_token"
-}
-```
-
-**Response (200):**
-
-```json
-{
-  "access_token": "new_jwt_token",
-  "expires_at": 1638360000
-}
-```
+- `POST /api/auth/sso/login`: `{ email, password }`; crea la cookie de sesión.
+- `POST /api/auth/sso/logout`: cierra la sesión web.
+- `POST /api/mobile/session`: `{ email, password }`; responde `{ token, expiresAt }`.
+- `DELETE /api/mobile/session`: revoca el token enviado como Bearer.
 
 ### Negocios (Businesses)
 
@@ -620,11 +557,11 @@ Obtiene configuración del negocio.
     "integrations": {
       "mercado_pago": {
         "enabled": true,
-        "webhook_url": "https://payalert.com/api/webhooks/mercado-pago"
+        "webhook_url": "https://payalert.tecnofusion.dev/api/webhooks/mercadopago"
       },
       "uala": {
         "enabled": false,
-        "webhook_url": "https://payalert.com/api/webhooks/uala"
+        "webhook_url": "https://payalert.tecnofusion.dev/api/webhooks/uala"
       }
     }
   }
@@ -694,47 +631,6 @@ X-RateLimit-Reset: 1638360000
 | `RATE_LIMIT_ERROR` | Límite de requests excedido |
 | `INTEGRATION_ERROR` | Error en integración externa |
 | `DATABASE_ERROR` | Error interno de base de datos |
-
-## 🧪 Ejemplos de Uso
-
-### JavaScript (fetch)
-
-```javascript
-// Login
-const loginResponse = await fetch('/api/auth/login', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({
-    email: 'usuario@ejemplo.com',
-    password: 'password'
-  })
-});
-
-const { session } = await loginResponse.json();
-
-// Usar token en requests posteriores
-const businessesResponse = await fetch('/api/businesses', {
-  headers: {
-    'Authorization': `Bearer ${session.access_token}`,
-    'Content-Type': 'application/json'
-  }
-});
-
-const businesses = await businessesResponse.json();
-```
-
-### cURL
-
-```bash
-# Login
-curl -X POST https://payalert.com/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"usuario@ejemplo.com","password":"password"}'
-
-# Obtener negocios (con token)
-curl -X GET https://payalert.com/api/businesses \
-  -H "Authorization: Bearer YOUR_JWT_TOKEN"
-```
 
 ## 🔄 Versionado
 

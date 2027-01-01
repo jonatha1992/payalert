@@ -6,7 +6,7 @@ import type { getServiceClient } from '@/lib/server/session';
 
 type QueryResult<T> = { data: T; error: null } | { data: null; error: Error };
 type RefundQueryDb = {
-  from: (table: 'payment_connections') => {
+  table: (table: 'payment_connections') => {
     select: (columns: 'credentials_encrypted') => {
       eq: (column: 'id', value: string) => {
         eq: (column: 'business_id', value: string) => {
@@ -19,7 +19,7 @@ type RefundQueryDb = {
 type ServiceDb = ReturnType<typeof getServiceClient>;
 type RefundDb = ServiceDb | RefundQueryDb;
 type ClaimCleanupQueryDb = {
-  from: (table: 'hub_charges') => {
+  table: (table: 'hub_charges') => {
     delete: () => {
       eq: (column: string, value: string) => {
         lt: (column: string, value: string) => {
@@ -35,8 +35,7 @@ type RefundResult = 'approved' | 'rejected' | 'uncertain';
 async function requestRefund(row: RefundCharge, db: RefundDb): Promise<RefundResult> {
   if (!row.payment_id) throw new Error('refund_payment_missing');
   if (!row.client_apps.connection_id) throw new Error('connection_unavailable');
-  // Stop Supabase's recursive select inference at the query shape this function uses.
-  const { data: connection, error } = await (db as RefundQueryDb).from('payment_connections').select('credentials_encrypted')
+  const { data: connection, error } = await (db as RefundQueryDb).table('payment_connections').select('credentials_encrypted')
     .eq('id', row.client_apps.connection_id).eq('business_id', row.client_apps.business_id).single();
   if (error) throw error;
   // PostgREST's single() returns an error instead of succeeding without a row.
@@ -69,7 +68,7 @@ export async function completeRefund(row: RefundCharge, db: RefundDb): Promise<R
 
 export async function deleteStaleCreatingClaims(db: ServiceDb | ClaimCleanupQueryDb): Promise<number> {
   const cutoff = new Date(Date.now() - 5 * 60_000).toISOString();
-  const { data, error } = await (db as ClaimCleanupQueryDb).from('hub_charges').delete().eq('status', 'creating').lt('created_at', cutoff).select('id');
+  const { data, error } = await (db as ClaimCleanupQueryDb).table('hub_charges').delete().eq('status', 'creating').lt('created_at', cutoff).select('id');
   if (error) throw error;
   return data?.length ?? 0;
 }

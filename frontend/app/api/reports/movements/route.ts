@@ -19,8 +19,8 @@ export async function GET(request: NextRequest) {
     });
     await assertStoreInBusiness(scope.storeId, scope.businessId);
     const filters = parseReportQuery(searchParams);
-    const supabase = getServiceClient();
-    let query = supabase.from('transactions').select(COLUMNS, { count: 'exact' })
+    const db = getServiceClient();
+    let query = db.table('transactions').select(COLUMNS, { count: 'exact' })
       .eq('business_id', scope.businessId)
       .order('created_at', { ascending: false })
       .order('id', { ascending: false });
@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
     if (startDate) query = query.gte('created_at', localDateBoundaryUtc(startDate));
     if (endDate) query = query.lt('created_at', localDateBoundaryUtc(endDate, true));
     if (scope.storeId) query = query.eq('store_id', scope.storeId);
-    if (filters.search) query = query.or(`description.ilike.%${filters.search}%,category.ilike.%${filters.search}%`);
+    if (filters.search) query = query.searchText(`%${filters.search}%`);
     if (filters.minAmount !== undefined) query = query.gte('amount', filters.minAmount);
     if (filters.maxAmount !== undefined) query = query.lte('amount', filters.maxAmount);
     if (filters.status) query = query.eq('status', filters.status);

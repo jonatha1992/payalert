@@ -1,5 +1,7 @@
 # Competencia: AvisoPago
 
+Nota 31/12/2026: PayAlert ya no usa Supabase; ver BLUEPRINT.md.
+
 **Consulta de fuentes públicas:** 2026-10-16. Las características, precios y afirmaciones siguientes son declaraciones del sitio, no pruebas independientes de implementación o rendimiento.
 
 ## 1. Qué es y a quién apunta

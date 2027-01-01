@@ -1,5 +1,7 @@
 # ADR-002: Membresías multiempresa por usuario
 
+Nota 31/12/2026: PayAlert ya no usa Supabase; ver BLUEPRINT.md.
+
 - **Estado:** Propuesta
 - **Fecha:** 2026-10-15
 - **Ticket:** PAY-23

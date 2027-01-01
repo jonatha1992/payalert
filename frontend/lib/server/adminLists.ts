@@ -1,19 +1,21 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { and, or, ilike } from 'drizzle-orm';
+import { users } from '@/db/schema';
+import type { DataStore } from '@/lib/server/dataStore';
 import { adminPagination, queryPage } from './adminPagination';
 import { ScopeError, type Role } from './scope';
 
 function nameFilter(term: string) {
-  const pattern = (value: string) => JSON.stringify(`%${value.replace(/[\\%_*]/g, '\\$&')}%`);
+  const pattern = (value: string) => (`%${value.replace(/[\\%_*]/g, '\\$&')}%`);
   const value = pattern(term);
-  const clauses = [`email.ilike.${value}`, `first_name.ilike.${value}`, `last_name.ilike.${value}`];
+  const clauses = [ilike(users.email, value), ilike(users.first_name, value), ilike(users.last_name, value)];
   const words = term.split(' ');
   for (let i = 1; i < words.length; i++) {
-    clauses.push(`and(first_name.ilike.${pattern(words.slice(0, i).join(' '))},last_name.ilike.${pattern(words.slice(i).join(' '))})`);
+    clauses.push(and(ilike(users.first_name, pattern(words.slice(0, i).join(' '))), ilike(users.last_name, pattern(words.slice(i).join(' '))))!);
   }
-  return clauses.join(',');
+  return or(...clauses);
 }
 
-export async function listAdminUsers(db: SupabaseClient, params: URLSearchParams) {
+export async function listAdminUsers(db: DataStore, params: URLSearchParams) {
   const { page, pageSize, from, end } = adminPagination(params);
   const role = params.get('role');
   const search = params.get('search')?.trim().replace(/\s+/g, ' ') ?? '';
@@ -22,18 +24,18 @@ export async function listAdminUsers(db: SupabaseClient, params: URLSearchParams
     throw new ScopeError('Filtros inválidos', 400);
   }
   // Administrators are platform-wide and do not belong to a tenant.
-  const query = db.from('users')
+  const query = db.table('users')
     .select('id,email,first_name,last_name,role,business_id,assigned_store_id,created_at,businesses(name),stores(name)', { count: 'exact' });
   if (role) query.eq('role', role);
-  if (search) query.or(nameFilter(search));
+  if (search) query.where(nameFilter(search));
   const ordered = query.order('created_at', { ascending: false }).order('id', { ascending: false });
   const { rows, total } = await queryPage(ordered, from, end);
   return { users: rows, total, page, pageSize };
 }
 
-export async function listAdminApps(db: SupabaseClient, businessId: string | null, params: URLSearchParams) {
+export async function listAdminApps(db: DataStore, businessId: string | null, params: URLSearchParams) {
   const { page, pageSize, from, end } = adminPagination(params);
-  const query = db.from('client_apps')
+  const query = db.table('client_apps')
     .select('slug,active,allowed_origins,deposit_default,connect_return_url,connection_id,payment_connections(provider,provider_account_id,status)', { count: 'exact' });
   if (businessId !== null) query.eq('business_id', businessId);
   const { rows, total } = await queryPage(query.order('slug'), from, end);
@@ -56,9 +58,9 @@ export async function listAdminApps(db: SupabaseClient, businessId: string | nul
   return { apps, total, page, pageSize };
 }
 
-export async function listAdminCharges(db: SupabaseClient, businessId: string, params: URLSearchParams) {
+export async function listAdminCharges(db: DataStore, businessId: string, params: URLSearchParams) {
   const { page, pageSize, from, end } = adminPagination(params);
-  const query = db.from('hub_charges')
+  const query = db.table('hub_charges')
     .select('amount,status,created_at,client_apps!inner(slug)', { count: 'exact' })
     .eq('client_apps.business_id', businessId)
     .order('created_at', { ascending: false }).order('id', { ascending: false });

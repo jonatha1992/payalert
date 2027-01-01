@@ -16,12 +16,12 @@ Necesitas una URL pública temporal que apunte a tu computadora.
 ## 2. Requerimientos Técnicos
 
 ### A. Endpoints de IPN (El "Receptor")
-Necesitamos crear archivos en `app/api/webhooks/mercadopago/route.ts` y `app/api/webhooks/uala/route.ts`.
-Estos archivos harán:
+Los endpoints están en `app/api/webhooks/mercadopago/route.ts` y `app/api/webhooks/uala/route.ts`.
+Estos archivos:
 1.  Recibir la señal IPN de la pasarela.
 2.  Extraer el `id` y `topic` (para MP).
 3.  Consultar a la API para verificar la transacción.
-4.  Actualizar la tabla `transactions` en Supabase.
+4.  Actualizar la tabla `transactions` en PostgreSQL.
 
 ### B. Credenciales Reales
 Debes obtener estas llaves de tus paneles:
@@ -39,13 +39,5 @@ Debes obtener estas llaves de tus paneles:
 4.  En "URL de destino", pega tu URL de Ngrok + el endpoint: `https://TU_URL.ngrok-free.app/api/webhooks/mercadopago`.
 5.  Selecciona el evento: `Pagos` (merchant_order no es necesario para alertas simples).
 
-### Paso 2: El "Puente" de Datos
-¿Quieres que yo implemente ahora mismo el código para recibir estos pagos? Puedo crear los **Endpoints de Recepción** en tu proyecto Next.js para que cuando Mercado Pago envíe la señal, la tabla de Supabase se actualice sola y la Terminal suene.
-
-### Paso 3: El Archivo de Sonido
+### Paso 2: El archivo de sonido
 Asegúrate de tener un archivo llamado `notification.mp3` en la carpeta `public/sounds/`. Sin esto, la terminal no podrá avisarte con audio.
-
----
-
-## ¿Deseas que proceda a crear los Endpoints de Recepción (API Routes)?
-Esto permitirá que tu aplicación empiece a escuchar señales reales del exterior.

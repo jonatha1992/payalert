@@ -1,5 +1,7 @@
 # 03 — Reglas de negocio
 
+Nota 31/12/2026: PayAlert ya no usa Supabase; ver BLUEPRINT.md.
+
 Definiciones únicas de restricciones e invariantes verificadas en implementación. [Inferido] señala regla formalizada a partir de código, pendiente de aprobación funcional. Los procesos/CU enlazan a estos IDs sin reproducir la regla.
 
 | ID | Regla | Evidencia comprobable |

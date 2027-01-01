@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Button, ScrollView, Text, View } from 'react-native';
-import { supabase } from '../src/auth';
+import { ActivityIndicator, Alert, Button, ScrollView, Text, View } from 'react-native';
+import { accessToken, signOut, sessionFetch } from '../src/auth';
 import { createApiClient } from '../src/api/client';
 import type { ExpectedPaymentsResponse, IntegrationsResponse, MovementsResponse } from '../src/api/types';
 
-const request = createApiClient(process.env.EXPO_PUBLIC_API_BASE_URL ?? '', async () => (await supabase.auth.getSession()).data.session?.access_token ?? null);
+const request = createApiClient(process.env.EXPO_PUBLIC_API_BASE_URL ?? '', accessToken, sessionFetch);
 
 type Snapshot = { movements: MovementsResponse; expected: ExpectedPaymentsResponse; integrations: IntegrationsResponse };
 export default function HomeScreen() {
@@ -37,6 +37,6 @@ export default function HomeScreen() {
       <Text style={{ fontSize: 18, fontWeight: '600' }}>Integraciones</Text>
       {snapshot.integrations.connections.length === 0 ? <Text>Sin integraciones.</Text> : snapshot.integrations.connections.map((item) => <Text key={item.id}>{item.label ?? item.provider} · {item.status}</Text>)}
     </View>}
-    <Button title="Cerrar sesión" onPress={() => { void supabase.auth.signOut(); }} />
+    <Button title="Cerrar sesión" onPress={() => { void signOut().catch(() => Alert.alert('Cerrar sesión', 'Saliste en este teléfono, pero no pudimos avisarle al servidor. Revisá tu conexión.')); }} />
   </ScrollView>;
 }

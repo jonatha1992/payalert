@@ -3,7 +3,7 @@ import { isIP } from 'node:net';
 import { NextResponse, type NextRequest } from 'next/server';
 import { authRateLimiter } from '@/lib/security/rateLimiter';
 import { getClientIP } from '@/lib/security/withRateLimit';
-import { jsonRecord, readSsoJson, webSsoConfig, webSsoEnabled, withinSsoDeadline, type WebSsoConfig } from './webSsoHttp';
+import { jsonRecord, readSsoJson, webSsoConfig, withinSsoDeadline, type WebSsoConfig } from './webSsoHttp';
 import { endWebSsoSession, startWebSsoSession, webSsoCookieName } from './webSso';
 import { WebSsoError, type SsoCredentials } from './webSsoProvider';
 import { logStructured } from './structuredLog';
@@ -12,7 +12,6 @@ const ERRORS = {
   400: ['invalid_request', 'Ingresá un correo y una contraseña válidos.'],
   401: ['invalid_credentials', 'No se pudo iniciar sesión.'],
   403: ['access_denied', 'No se autorizó la solicitud.'],
-  404: ['not_found', 'Ruta no disponible.'],
   429: ['rate_limit_exceeded', 'Esperá antes de volver a intentar.'],
   503: ['sso_unavailable', 'El servicio de acceso no está disponible.'],
 } as const;
@@ -50,16 +49,16 @@ async function credentials(request: NextRequest, signal: AbortSignal): Promise<S
   return { email, password: data.password };
 }
 
-export function handleWebSsoPost(action: 'login' | 'logout') {
+export function handleWebSsoPost(action: 'login' | 'logout', channel: 'web' | 'mobile' = 'web') {
   return async (request: NextRequest) => {
-    if (!webSsoEnabled()) return denied(404);
     const config = webSsoConfig();
     if (!config) {
       logStructured('web_sso_invalid_config');
       return denied(503);
     }
     const fetchSite = request.headers.get('sec-fetch-site');
-    if (request.headers.get('origin') !== config.origin || (fetchSite !== null && fetchSite !== 'same-origin')) return denied(403);
+    const origin = request.headers.get('origin');
+    if ((origin !== config.origin && (channel === 'web' || origin !== null)) || (fetchSite !== null && fetchSite !== 'same-origin')) return denied(403);
 
     let locallyRevoked = false;
     let response: NextResponse;
@@ -70,11 +69,12 @@ export function handleWebSsoPost(action: 'login' | 'logout') {
         signal.throwIfAborted();
         if (!rate.allowed) return denied(429, String(Math.max(1, Math.ceil(rate.retryAfter))));
         if (action === 'logout') {
-          await endWebSsoSession(request, config, signal, () => { locallyRevoked = true; });
+          await endWebSsoSession(request, config, signal, () => { locallyRevoked = true; }, channel);
         } else {
           const input = await credentials(request, signal);
           if (!input) return denied(400);
-          const session = await startWebSsoSession(request, input, config, signal);
+          const session = await startWebSsoSession(request, input, config, signal, channel);
+          if (channel === 'mobile') return json(session);
           const success = json({ ok: true });
           writeCookie(success, config, session.token, new Date(session.expiresAt));
           logStructured('web_sso_login');
@@ -88,7 +88,7 @@ export function handleWebSsoPost(action: 'login' | 'logout') {
       logStructured('web_sso_request_failed', { action, status, locallyRevoked });
       response = denied(status, error instanceof WebSsoError ? error.retryAfter : undefined);
     }
-    if (locallyRevoked) writeCookie(response, config, '', new Date(0));
+    if (locallyRevoked && channel === 'web') writeCookie(response, config, '', new Date(0));
     return response;
   };
 }

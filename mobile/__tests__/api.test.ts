@@ -2,7 +2,7 @@ import { createApiClient, ApiError } from '../src/api/client';
 import { vi } from 'vitest';
 
 describe('createApiClient', () => {
-  it('sends the Supabase access token as a Bearer header and parses JSON', async () => {
+  it('sends the mobile session token as a Bearer header and parses JSON', async () => {
     const fetcher = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
       expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer jwt-abc');
       return new Response(JSON.stringify({ transactions: [], pagination: { page: 1, pageSize: 50, total: 0, totalPages: 0 } }), { status: 200 });

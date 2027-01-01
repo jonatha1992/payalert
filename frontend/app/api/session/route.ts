@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getServiceClient, getSessionProfile, scopeErrorResponse } from '@/lib/server/session';
 import { requireRole } from '@/lib/server/scope';
-import { webSsoEnabled } from '@/lib/server/webSsoHttp';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
@@ -10,8 +9,7 @@ export async function GET(request: NextRequest) {
     const { userId, role, businessId, assignedStoreId } = requireRole(
       await getSessionProfile(request), ['admin', 'owner', 'employee'],
     );
-    if (!webSsoEnabled()) return NextResponse.json({ role }, { headers: NO_STORE });
-    const namesQuery = getServiceClient().from('users').select('first_name, last_name').eq('id', userId);
+    const namesQuery = getServiceClient().table('users').select('first_name, last_name').eq('id', userId);
     const { data: names, error } = await (businessId === null
       ? namesQuery.is('business_id', null)
       : namesQuery.eq('business_id', businessId)).maybeSingle();
