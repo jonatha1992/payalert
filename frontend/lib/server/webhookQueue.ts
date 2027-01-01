@@ -1,10 +1,10 @@
 import type { DataStore } from '@/lib/server/dataStore';
 
-export type QueueStatus = 'PENDING' | 'PROCESSING' | 'DONE' | 'FAILED' | 'DEAD';
-export interface WebhookEvent { id: string; provider: string; connection_id: string; dedupe_key: string; payload: unknown }
-export type WebhookEventInput = Omit<WebhookEvent, 'id'> & { id?: string }
+type QueueStatus = 'PENDING' | 'PROCESSING' | 'DONE' | 'FAILED' | 'DEAD';
+interface WebhookEvent { id: string; provider: string; connection_id: string; dedupe_key: string; payload: unknown }
+type WebhookEventInput = Omit<WebhookEvent, 'id'> & { id?: string }
 export interface QueueRow extends WebhookEvent { status: QueueStatus; attempts: number; next_attempt_at: string; locked_at: string | null; created_at: string; last_error_code: string | null }
-export interface QueueOptions { now?: () => Date; random?: () => number; maxAttempts?: number; lockTimeoutMs?: number }
+interface QueueOptions { now?: () => Date; random?: () => number; maxAttempts?: number; lockTimeoutMs?: number }
 export const MAX_ATTEMPTS = 8;
 const safeCode = /^[a-z0-9_]{1,64}$/i;
 

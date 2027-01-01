@@ -5,9 +5,9 @@ export function requireKnownRole(value: unknown): Role {
   throw new ScopeError('Rol de usuario inválido', 403);
 }
 
-export type ProductRole = 'owner' | 'manager' | 'cashier' | 'support';
-export type Action = 'read' | 'create' | 'update' | 'delete' | 'resolve' | 'manage';
-export type Resource = 'connection' | 'branch' | 'report' | 'movement' | 'charge' | 'support' | 'user' | 'configuration' | 'session' | 'push' | 'webhook';
+type ProductRole = 'owner' | 'manager' | 'cashier' | 'support';
+type Action = 'read' | 'create' | 'update' | 'delete' | 'resolve' | 'manage';
+type Resource = 'connection' | 'branch' | 'report' | 'movement' | 'charge' | 'support' | 'user' | 'configuration' | 'session' | 'push' | 'webhook';
 
 const roleMap: Record<Role, ProductRole> = { owner: 'owner', admin: 'manager', employee: 'cashier' };
 const permissions: Record<ProductRole, Partial<Record<Resource, readonly Action[]>>> = {

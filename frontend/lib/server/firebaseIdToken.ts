@@ -2,7 +2,7 @@ import 'server-only';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
 const firebaseJwks = createRemoteJWKSet(new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'));
-export type FirebaseTokenResult =
+type FirebaseTokenResult =
   | { ok: true; uid: string; email: string }
   | { ok: false; reason: 'jwks_fetch_failed' | 'token_expired' | 'bad_signature' | 'wrong_audience' | 'wrong_issuer' | 'email_not_verified' | 'missing_email' | 'malformed' | 'unknown'; detail?: string };
 

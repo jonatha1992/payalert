@@ -3,7 +3,7 @@ import { logStructured } from '@/lib/server/structuredLog';
 const DEFAULT_BASE_URL = 'https://correo.tecnofusion.dev';
 const DEFAULT_TIMEOUT_MS = 5000;
 
-export interface CorreoSendInput {
+interface CorreoSendInput {
   to: string;
   subject: string;
   text: string;
@@ -12,7 +12,7 @@ export interface CorreoSendInput {
   idempotencyKey?: string;
 }
 
-export type CorreoSendResult =
+type CorreoSendResult =
   | { ok: true; id: string; from: string; status: string; replayed: boolean }
   | { ok: false; skipped: true; reason: 'not_configured' }
   | { ok: false; reason: 'http_error'; status: number }
@@ -23,7 +23,7 @@ export interface CorreoCentralClient {
   send(input: CorreoSendInput): Promise<CorreoSendResult>;
 }
 
-export interface CorreoCentralClientOptions {
+interface CorreoCentralClientOptions {
   baseUrl?: string;
   apiKey?: string;
   timeoutMs?: number;

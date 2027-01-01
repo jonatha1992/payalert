@@ -1,4 +1,4 @@
-export interface PaymentHint { amount: number; payerName: string | null }
+interface PaymentHint { amount: number; payerName: string | null }
 
 /** Parses only explicit Argentine peso receipt phrases, not arbitrary amounts. */
 export function parsePaymentNotification(title: string, text: string): PaymentHint | null {

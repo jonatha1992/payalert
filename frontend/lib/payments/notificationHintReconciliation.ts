@@ -2,8 +2,8 @@ import type { NormalizedTransaction } from './types';
 import type { DataStore } from '@/lib/server/dataStore';
 import { createHash } from 'node:crypto';
 
-export interface HintCandidate { id: string; amount: number; occurredAt: string; status: string }
-export interface ConfirmedCandidate { id: string; amount: number; occurredAt: string; status: string; paymentTypeId: string | null }
+interface HintCandidate { id: string; amount: number; occurredAt: string; status: string }
+interface ConfirmedCandidate { id: string; amount: number; occurredAt: string; status: string; paymentTypeId: string | null }
 
 export function deterministicHintId(businessId: string, notificationKey: string): string {
   const digest = createHash('sha256').update(`${businessId}\0${notificationKey}`).digest('hex');

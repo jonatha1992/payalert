@@ -11,7 +11,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
  * QR Code notifications are not signed by Mercado Pago.
  */
 
-export type SignatureFailureReason =
+type SignatureFailureReason =
   | 'missing_secret'
   | 'missing_signature'
   | 'malformed_signature'
@@ -20,9 +20,9 @@ export type SignatureFailureReason =
   | 'signature_mismatch'
   | 'timestamp_out_of_tolerance';
 
-export type SignatureResult = { ok: true } | { ok: false; reason: SignatureFailureReason };
+type SignatureResult = { ok: true } | { ok: false; reason: SignatureFailureReason };
 
-export interface VerifyMercadoPagoSignatureInput {
+interface VerifyMercadoPagoSignatureInput {
   xSignature: string | null | undefined;
   xRequestId: string | null | undefined;
   dataId: string | null | undefined;

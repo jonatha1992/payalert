@@ -1,12 +1,12 @@
 import type { PaymentConnection } from './types';
 
-export interface RenewedTokens {
+interface RenewedTokens {
   access_token: string;
   refresh_token: string;
   expires_in: number;
 }
 
-export interface TokenRefreshDependencies {
+interface TokenRefreshDependencies {
   refresh(refreshToken: string): Promise<RenewedTokens>;
   /** Guarda las credenciales nuevas (cifradas) en la base. */
   persist(connection: PaymentConnection, credentials: Record<string, string>): Promise<void>;

@@ -3,12 +3,12 @@ import type { Provider } from '@/lib/payments/types';
 import { getCorreoCentralClient, type CorreoCentralClient } from '@/lib/server/correoCentral';
 import { getServiceClient } from '@/lib/server/session';
 
-export interface PaymentEmailTarget {
+interface PaymentEmailTarget {
   businessId: string;
   storeId?: string | null;
 }
 
-export interface PaymentEmailNotification {
+interface PaymentEmailNotification {
   transactionId: string;
   amount: number;
   currency: string;
@@ -16,7 +16,7 @@ export interface PaymentEmailNotification {
   occurredAt: string;
 }
 
-export interface EmailNotificationDeps {
+interface EmailNotificationDeps {
   db?: DataStore;
   client?: CorreoCentralClient;
   appUrl?: string;

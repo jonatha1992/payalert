@@ -24,10 +24,6 @@ export function withRateLimit<C = unknown>(
   };
 }
 
-export function withRateLimitForIdentifier(handler: (req: NextRequest, context?: unknown) => Promise<NextResponse>, options: Omit<RateLimitOptions, 'key'> & { namespace: string; getIdentifier?: (req: NextRequest) => string }) {
-  return withRateLimit(handler, { limiter: options.limiter, key: (req) => `${options.namespace}:${options.getIdentifier?.(req) ?? getClientIP(req)}` });
-}
-
 export function getClientIP(req: NextRequest): string {
   return req.headers.get('x-forwarded-for')?.split(',')[0].trim() || req.headers.get('x-real-ip') || 'unknown';
 }

@@ -1,5 +1,3 @@
-export const AUTH_SCHEME = 'Bearer';
-
 export function corsHeaders(origin: string) {
   return {
     'Access-Control-Allow-Origin': origin,

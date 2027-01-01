@@ -46,9 +46,7 @@ cd frontend
 npm install
 npm run dev          # desarrollo
 npm run db:migrate   # aplica migraciones (requiere DATABASE_URL)
-npm run lint
-npm run typecheck
-npm test
+npm run verify       # lint, typecheck, código sin uso (Knip) y tests
 npm run build
 ```
 

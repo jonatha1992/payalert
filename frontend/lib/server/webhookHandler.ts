@@ -14,7 +14,7 @@ import { applyHubPayment } from '@/lib/server/hubWebhook';
 const MAX_BODY_BYTES = 256 * 1024;
 const IMMEDIATE_DRAIN_LIMIT = 5;
 
-export type BackgroundScheduler = (task: () => Promise<void>) => void;
+type BackgroundScheduler = (task: () => Promise<void>) => void;
 
 function scheduleAfterResponse(task: () => Promise<void>): void {
   try {
@@ -28,15 +28,7 @@ function scheduleAfterResponse(task: () => Promise<void>): void {
   }
 }
 
-export async function toWebhookRequest(request: NextRequest): Promise<WebhookRequest> {
-  const headers: Record<string, string> = {};
-  request.headers.forEach((value, key) => { headers[key.toLowerCase()] = value; });
-  const query: Record<string, string> = {};
-  request.nextUrl.searchParams.forEach((value, key) => { query[key] = value; });
-  return { headers, query, rawBody: await request.text() };
-}
-
-export function parseWebhookPayload(rawBody: string): unknown {
+function parseWebhookPayload(rawBody: string): unknown {
   try { return JSON.parse(rawBody); } catch { return rawBody; }
 }
 

@@ -16,7 +16,7 @@ import type {
 const TX_ID_PREFIX: Record<Provider, string> = { mercado_pago: 'mp', uala: 'uala', mock: 'mock' };
 
 /** Legacy `transactions.status` values the dashboard already understands. */
-export function legacyStatus(status: MovementStatus): string {
+function legacyStatus(status: MovementStatus): string {
   switch (status) {
     case 'CONFIRMED':
       return 'completed';
