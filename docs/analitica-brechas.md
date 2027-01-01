@@ -9,7 +9,7 @@ El dashboard ya ofrece resumen de ingresos/gastos, tendencias, movimientos recie
 ## Brechas priorizadas y estado
 
 1. **Límites del rango por día local y zona horaria AR** — implementada en estadísticas y reportes. Los rangos inclusivos se convierten a instantes UTC con `America/Argentina/Buenos_Aires`, evitando depender de la zona del servidor y cubriendo todo el último día.
-2. **Exportación Excel** — implementada en movimientos usando la dependencia `xlsx` ya presente. Conserva los filtros y permisos del CSV, y exporta las columnas retornadas por el endpoint sin crear una vista duplicada.
+2. **Exportación Excel** — implementada en movimientos con `write-excel-file`. Conserva los filtros y permisos del CSV, y exporta las columnas retornadas por el endpoint sin crear una vista duplicada.
 3. **Métricas por proveedor / moneda** — pendiente. El reporte actual filtra y agrupa por categorías/sucursal, pero no ofrece desglose por proveedor o moneda; falta confirmar el alcance esperado y la semántica de importes multidivisa antes de consolidar totales.
 4. **Agregaciones por operación** — parcialmente cubiertas por totales, conteos y filtros de tipo/estado en movimientos; no hay breakdown dedicado por operación/proveedor. No se duplicó la UI existente.
 5. **Validación de requisitos PRD 23/43** — pendiente obtener esos documentos. La búsqueda en `docs/` no encontró especificaciones identificadas como 23/43; se usó el documento de requerimientos disponible como evidencia.

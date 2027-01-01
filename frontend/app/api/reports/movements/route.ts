@@ -74,12 +74,17 @@ export async function GET(request: NextRequest) {
 
 async function createExcelResponse(rows: Record<string, unknown>[]) {
   const columns = ["id", "created_at", "type", "amount", "currency", "status", "provider", "connection_id", "category", "description", "store_id"] as const;
-  const XLSX = await import("xlsx");
-  const worksheet = XLSX.utils.json_to_sheet(rows.map((row) => Object.fromEntries(columns.map((key) => [key, row[key] ?? ""]))));
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, "Movimientos");
-  const bytes = XLSX.write(workbook, { type: "array", bookType: "xlsx" });
+  const { default: writeExcelFile } = await import("write-excel-file/node");
+  const data = [[...columns], ...rows.map((row) => columns.map((key) => excelCell(row[key])))];
+  const bytes = await writeExcelFile(data, { sheet: "Movimientos" }).toBuffer();
   return new NextResponse(new Uint8Array(bytes), { headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": "attachment; filename=movimientos.xlsx" } });
+}
+
+function excelCell(value: unknown): string | number | null {
+  if (value == null) return null;
+  if (typeof value === 'number') return value;
+  // Excel declara dañado un archivo con caracteres de control o con celdas de más de 32.767 caracteres.
+  return String(value).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '').slice(0, 32767);
 }
 
 function csvCell(value: unknown): string {
