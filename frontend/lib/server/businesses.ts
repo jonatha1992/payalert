@@ -22,13 +22,7 @@ export async function listBusinesses(db: DataStore, params: URLSearchParams) {
 }
 
 export async function createBusiness(db: DataStore, input: Record<string, unknown>) {
-  const { error } = await db.table('businesses').insert({
-    name: input.name,
-    settings: { payments: {
-      mercado_pago: { access_token: input.mpAccessToken ?? '', public_key: input.mpPublicKey ?? '', enabled: Boolean(input.mpAccessToken) },
-      uala: { client_id: input.ualaClientId ?? '', client_secret: input.ualaClientSecret ?? '', enabled: Boolean(input.ualaClientId) },
-    } },
-  });
+  const { error } = await db.table('businesses').insert({ name: input.name });
   if (error) throw error;
   return { ok: true };
 }

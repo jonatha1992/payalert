@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowDownRight, ArrowUp, ArrowUpRight, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { formatCurrency, type ReportListing } from './reportData';
+import { plural } from '@/lib/utils';
 import type { ListOptions } from './useReport';
 
 const pageButton = 'inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-300 px-3 text-sm text-gray-700 enabled:hover:bg-gray-50 aria-disabled:opacity-50 dark:border-gray-600 dark:text-gray-200 dark:enabled:hover:bg-gray-700';
@@ -39,7 +40,7 @@ export function TransactionsTab({ data, options, loading, onChange }: Props) {
           }}>Limpiar filtros</button>
         )}
         <span role="status" className="text-sm text-gray-500 tabular-nums">
-          {loading ? 'Cargando transacciones…' : `${total.toLocaleString('es-AR')} transacciones`}
+          {loading ? 'Cargando transacciones…' : plural(total, 'transacción', 'transacciones')}
         </span>
       </form>
 
@@ -99,7 +100,7 @@ export function TransactionsTab({ data, options, loading, onChange }: Props) {
                   {transaction.stores?.name || 'Sin tienda'}
                 </td>
                 <td className={`px-6 py-4 whitespace-nowrap text-sm text-right font-medium ${
-                  transaction.type === 'income' ? 'text-emerald-600' : 'text-rose-600'
+                  transaction.type === 'income' ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'
                 }`}>
                   {transaction.type === 'income' ? '+' : '-'}
                   {formatCurrency(transaction.amount)}

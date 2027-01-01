@@ -27,7 +27,7 @@ export default function AdminSidebar() {
             {mobileOpen && <button type="button" aria-label="Cerrar menú" onClick={closeMobile} className="sidebar-backdrop" />}
             <aside className={`sidebar-shell bg-slate-950 border-slate-800 shadow-2xl ${collapsed ? 'is-collapsed' : ''} ${mobileOpen ? 'is-mobile-open' : ''}`}>
                 <div className="sidebar-heading mb-6 px-3 pt-2">
-                <div className="sidebar-brand min-w-0"><div className="flex items-center space-x-2 text-blue-500 mb-1"><ShieldCheck size={28} /><h1 className="text-2xl font-black tracking-tighter">PayAlert</h1></div><p className="text-[10px] text-slate-500 uppercase tracking-widest font-black bg-blue-500/10 text-blue-400 px-2 py-0.5 rounded-full inline-block">Admin Platform</p></div>
+                <div className="sidebar-brand min-w-0"><div className="flex items-center space-x-2 text-blue-500 mb-1"><ShieldCheck size={28} /><h1 className="text-2xl font-black tracking-tighter">PayAlert</h1></div><p className="text-[10px] uppercase tracking-widest font-black bg-blue-500/10 text-blue-400 px-2 py-0.5 rounded-full inline-block">Admin Platform</p></div>
                 <button type="button" onClick={toggleCollapsed} aria-label={collapsed ? 'Expandir menú' : 'Contraer menú'} aria-expanded={!collapsed} title={collapsed ? 'Expandir menú' : 'Contraer menú'} className="sidebar-toggle hidden md:flex"><ChevronLeft size={18} className={collapsed ? 'rotate-180' : ''} /></button>
                 <button type="button" onClick={closeMobile} aria-label="Cerrar menú" className="sidebar-mobile-close md:hidden"><X size={20} /></button>
             </div>

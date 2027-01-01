@@ -1,5 +1,6 @@
 'use client';
 
+import { ROLE_LABEL } from '@/lib/utils';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -15,7 +16,6 @@ type UserRow = {
 type Store = { id: string; name: string; business_id: string };
 type Business = { id: string; name: string };
 
-const ROLE_LABEL: Record<string, string> = { admin: 'Administrador del sistema', owner: 'Dueño', employee: 'Empleado' };
 const ROLE_STYLE: Record<string, string> = {
   admin: 'bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-200',
   owner: 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200',

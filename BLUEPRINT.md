@@ -41,5 +41,12 @@
 - Tester Hub en local: `docker compose -p payalert-test -f deploy/docker-compose.test.yml up -d --build` publica solo `127.0.0.1:13935`. Usa PostgreSQL 17 temporal con las migraciones y `deploy/preview/seed.sql`; un gateway exclusivo del compose de test sirve Next y el SSO simulado en el mismo origen. El contexto de producción (`frontend/`) no incluye el fixture.
 - El fixture cubre el ingreso de un dueño por SSO, lectura del panel y un cobro confirmado del día (listado y detalle). No simula Mercado Pago, webhooks, correo ni operaciones de cobro; lo no soportado devuelve error. `node --test deploy/preview/gateway.test.mjs` prueba su contrato.
 
+- Resumen admin (#42427): negocios, usuarios, apps, conexiones y cobros se cuentan en la base (`count` con `filter`), mismo corte diario y mensual; ya no hay tope de 1000 filas.
+- Dashboard (#42428): sumas y conteos agrupados por sucursal y tipo en la base; las últimas 10 siguen en consulta aparte.
+- Reportes (#42429): totales, grupos y rankings en SQL sobre `numeric`, dentro de una foto `repeatable read`; el listado y el CSV no cambian. Sin índices nuevos.
+- Alta de negocio (#41507): no recibe credenciales (el esquema las rechaza); se cargan por Integraciones. La migración `0002` borra `access_token` y `client_secret` en texto plano de `businesses.settings`.
+- Textos (#42082): roles y estados de integraciones en español, montos es-AR y plurales.
+- Contraste y etiquetas (#42083): portada, legales del ingreso, porcentajes, montos de Reportes, datos de Integraciones, menú admin y campos Desde/Hasta.
+
 ## Pendientes
 - Dev tenia commits propios no portados a test (`ed9de14` version.json endpoint, `ecdfc89` footer, `de802af` backup del server: docs/diagrams, investigacion). Siguen en `origin/dev-server-backup`/historia previa.

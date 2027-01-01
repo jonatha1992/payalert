@@ -1,8 +1,10 @@
+import { count, gte, sql } from 'drizzle-orm';
 import { NextRequest, NextResponse } from 'next/server';
+import { client_apps, hub_charges, payment_connections } from '@/db/schema';
 import { getSessionProfile, getServiceClient } from '@/lib/server/session';
 import { ScopeError } from '@/lib/server/scope';
 
-async function count(db: ReturnType<typeof getServiceClient>, table: keyof typeof import('@/db/schema')) {
+async function countRows(db: ReturnType<typeof getServiceClient>, table: keyof typeof import('@/db/schema')) {
   const { count: total, error } = await db.table(table).select('*', { count: 'exact', head: true });
   if (error) throw error;
   return total ?? 0;
@@ -18,32 +20,38 @@ export async function GET(request: NextRequest) {
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
     const month = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-    const [businesses, users, appsResult, connectionsResult, todayResult, monthResult, auditResult] = await Promise.all([
-      count(db, 'businesses'), count(db, 'users'),
-      db.table('client_apps').select('id,connection_id'),
-      db.table('payment_connections').select('id,provider,status'),
-      db.table('hub_charges').select('status,created_at').gte('created_at', today),
-      db.table('hub_charges').select('status,created_at').gte('created_at', month),
+    const chargesWith = (status: string, since: string) =>
+      sql<number>`count(*) filter (where ${hub_charges.status} = ${status} and ${hub_charges.created_at} >= ${since})`.mapWith(Number);
+    const [businesses, users, [apps], connections, [charges], auditResult] = await Promise.all([
+      countRows(db, 'businesses'), countRows(db, 'users'),
+      db.db.select({
+        total: count(),
+        unconnected: sql<number>`count(*) filter (where ${client_apps.connection_id} is null)`.mapWith(Number),
+      }).from(client_apps),
+      db.db.select({
+        provider: payment_connections.provider,
+        total: count(),
+        connected: sql<number>`count(*) filter (where ${payment_connections.status} = 'CONNECTED')`.mapWith(Number),
+      }).from(payment_connections).groupBy(payment_connections.provider),
+      db.db.select({
+        todayApproved: chargesWith('approved', today), todayPending: chargesWith('pending', today),
+        monthApproved: chargesWith('approved', month), monthPending: chargesWith('pending', month),
+      }).from(hub_charges).where(gte(hub_charges.created_at, month)),
       db.table('audit_logs').select('action,created_at,user_id,users(email,first_name,last_name)').order('created_at', { ascending: false }).limit(8),
     ]);
-    for (const result of [appsResult, connectionsResult, todayResult, monthResult, auditResult]) {
-      if (result.error) throw result.error;
-    }
-    const apps = appsResult.data ?? [];
-    const connections = connectionsResult.data ?? [];
-    const summarize = (rows: { status: string }[]) => ({
-      approved: rows.filter((row) => row.status === 'approved').length,
-      pending: rows.filter((row) => row.status === 'pending').length,
-    });
+    if (auditResult.error) throw auditResult.error;
     const providerCounts = (provider: string) => {
-      const matching = connections.filter((row) => row.provider === provider);
-      return { total: matching.length, connected: matching.filter((row) => row.status === 'CONNECTED').length, disconnected: matching.filter((row) => row.status !== 'CONNECTED').length };
+      const { total = 0, connected = 0 } = connections.find((row) => row.provider === provider) ?? {};
+      return { total, connected, disconnected: total - connected };
     };
     return NextResponse.json({
       businesses, users,
-      apps: { total: apps.length, unconnected: apps.filter((app) => !app.connection_id).length },
-      connections: { total: connections.length, mercado_pago: providerCounts('mercado_pago'), uala: providerCounts('uala') },
-      charges: { today: summarize(todayResult.data ?? []), month: summarize(monthResult.data ?? []) },
+      apps,
+      connections: { total: connections.reduce((sum, row) => sum + row.total, 0), mercado_pago: providerCounts('mercado_pago'), uala: providerCounts('uala') },
+      charges: {
+        today: { approved: charges.todayApproved, pending: charges.todayPending },
+        month: { approved: charges.monthApproved, pending: charges.monthPending },
+      },
       activity: (auditResult.data ?? []).map((event) => {
         const user = Array.isArray(event.users) ? event.users[0] : event.users;
         return { action: event.action, created_at: event.created_at, actor: user?.email || [user?.first_name, user?.last_name].filter(Boolean).join(' ') || 'Usuario eliminado' };
