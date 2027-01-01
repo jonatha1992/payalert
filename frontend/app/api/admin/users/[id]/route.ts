@@ -19,11 +19,11 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     if (id === profile.userId && body.systemRole !== 'admin') return NextResponse.json({ error: 'No podés quitarte el rol de administrador.' }, { status: 409 });
     if (id === profile.userId) return NextResponse.json({ error: 'No podés modificar tu propia asignación de roles.' }, { status: 409 });
     const db = getServiceClient();
-    const { data: target, error: targetError } = await db.from('users').select('id,role,business_id,assigned_store_id').eq('id', id).maybeSingle();
+    const { data: target, error: targetError } = await db.table('users').select('id,role,business_id,assigned_store_id').eq('id', id).maybeSingle();
     if (targetError) throw targetError;
     if (!target) return NextResponse.json({ error: 'No encontramos ese usuario.' }, { status: 404 });
     if (target.role === 'admin' && body.systemRole !== 'admin') {
-      const { count, error } = await db.from('users').select('id', { count: 'exact', head: true }).eq('role', 'admin');
+      const { count, error } = await db.table('users').select('id', { count: 'exact', head: true }).eq('role', 'admin');
       if (error) throw error;
       if (count !== null && count <= 1) return NextResponse.json({ error: 'No se puede quitar el último administrador del sistema.' }, { status: 409 });
     }
@@ -47,7 +47,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       storeId = body.assigned_store_id;
       }
     }
-    const { data: updated, error } = await db.from('users').update({ role, business_id: businessId, assigned_store_id: storeId }).eq('id', id).select('id,role,business_id,assigned_store_id').single();
+    const { data: updated, error } = await db.table('users').update({ role, business_id: businessId, assigned_store_id: storeId }).eq('id', id).select('id,role,business_id,assigned_store_id').single();
     if (error) throw error;
     await recordAuditEvent(db, { businessId, actorId: profile.userId, action: 'USER_ROLE_CHANGED', entityType: 'user', entityId: id, newData: { previous_role: target.role, role, previous_business_id: target.business_id, business_id: businessId, previous_assigned_store_id: target.assigned_store_id, assigned_store_id: storeId } });
     return NextResponse.json({ user: updated });

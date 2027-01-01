@@ -38,7 +38,7 @@ const controlClass = 'min-h-11 rounded-lg border border-gray-200 dark:border-gra
         const [loading, setLoading] = useState(true);
         const [isModalOpen, setIsModalOpen] = useState(false);
         const [editingEmployeeId, setEditingEmployeeId] = useState<string | null>(null);
-        const employeeForm = useFormValidation(editingEmployeeId ? validationSchemas.employeeUpdate : validationSchemas.employee, { first_name: '', last_name: '', email: '', password: '', assigned_store_id: '' });
+        const employeeForm = useFormValidation(editingEmployeeId ? validationSchemas.employeeUpdate : validationSchemas.employee, { first_name: '', last_name: '', email: '', assigned_store_id: '' });
         const { values: newEmployee, change, errorFor, submit, isValid, submitting: createLoading } = employeeForm;
 
         const [query, setQuery] = useState('');
@@ -85,7 +85,7 @@ const controlClass = 'min-h-11 rounded-lg border border-gray-200 dark:border-gra
 
         const openEditModal = (emp: Employee) => {
             change('first_name', emp.first_name); change('last_name', emp.last_name); change('email', emp.email);
-            change('password', ''); change('assigned_store_id', emp.assigned_store_id || '');
+            change('assigned_store_id', emp.assigned_store_id || '');
             setEditingEmployeeId(emp.id);
             setIsModalOpen(true);
         };
@@ -99,7 +99,7 @@ const controlClass = 'min-h-11 rounded-lg border border-gray-200 dark:border-gra
 
             await fetchEmployees();
             setIsModalOpen(false);
-            change('first_name', ''); change('last_name', ''); change('email', ''); change('password', ''); change('assigned_store_id', '');
+            change('first_name', ''); change('last_name', ''); change('email', ''); change('assigned_store_id', '');
             setEditingEmployeeId(null);
         } catch (error: unknown) {
             toast.error(editingEmployeeId ? 'Error al actualizar: ' + (error instanceof Error ? error.message : 'Error desconocido') : 'Error al crear: ' + (error instanceof Error ? error.message : 'Error desconocido'));
@@ -115,7 +115,7 @@ const controlClass = 'min-h-11 rounded-lg border border-gray-200 dark:border-gra
                 <button 
                     onClick={() => {
                         setEditingEmployeeId(null);
-                        change('first_name', ''); change('last_name', ''); change('email', ''); change('password', ''); change('assigned_store_id', '');
+                        change('first_name', ''); change('last_name', ''); change('email', ''); change('assigned_store_id', '');
                         setIsModalOpen(true);
                     }}
                     className="flex items-center space-x-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition-colors shadow-lg shadow-blue-600/20 active:scale-95"
@@ -253,7 +253,7 @@ const controlClass = 'min-h-11 rounded-lg border border-gray-200 dark:border-gra
                                 <FormField label="Apellido" name="last_name" value={newEmployee.last_name} onChange={value => change('last_name', value)} onBlur={() => employeeForm.blur('last_name')} error={errorFor('last_name')} maxLength={100} required />
                             </div>
                             <FormField label="Email" name="email" type="email" value={newEmployee.email} onChange={value => change('email', value)} onBlur={() => employeeForm.blur('email')} error={errorFor('email')} disabled={!!editingEmployeeId} required />
-                            {!editingEmployeeId && <FormField label="Contraseña" name="password" type="password" value={newEmployee.password} onChange={value => change('password', value)} onBlur={() => employeeForm.blur('password')} error={errorFor('password')} autoComplete="new-password" required />}
+                            {!editingEmployeeId && <p>Para ingresar, el empleado necesita que vinculen su perfil con su cuenta TecnoFusion.</p>}
 
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Sucursal Asignada</label>

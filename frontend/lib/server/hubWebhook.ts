@@ -14,12 +14,12 @@ const MAX_TRANSITION_ATTEMPTS = 3;
 export async function applyHubPayment(payment: HubPayment, db: Db): Promise<void> {
   if (!payment.externalReference) return;
   for (let attempt = 0; attempt < MAX_TRANSITION_ATTEMPTS; attempt += 1) {
-    const { data: charge, error } = await db.from('hub_charges').select('*,client_apps(*)')
+    const { data: charge, error } = await db.table('hub_charges').select('*,client_apps(*)')
       .eq('external_reference', payment.externalReference).maybeSingle<ChargeRow>();
     if (error) throw error;
     if (!charge) return;
     if (payment.amount !== charge.amount || payment.currency !== charge.currency) {
-      const { error: updateError } = await db.from('hub_charges').update({
+      const { error: updateError } = await db.table('hub_charges').update({
         last_error: 'payment_amount_or_currency_mismatch', updated_at: new Date().toISOString(),
       }).eq('id', charge.id);
       if (updateError) throw updateError;

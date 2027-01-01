@@ -24,7 +24,7 @@ describe('form validation schemas', () => {
     expect(validationSchemas.login({ email: 'invalid', password: '' })).toMatchObject({ ok: false, fields: { email: 'Ingresá un email válido.', password: 'La contraseña es obligatoria.' } });
   });
 
-  it('requires at least eight characters for new employee passwords', () => {
-    expect(validationSchemas.employee({ first_name: 'Ana', last_name: 'Pérez', email: 'ana@example.com', password: 'short' })).toMatchObject({ ok: false, fields: { password: 'La contraseña debe tener al menos 8 caracteres.' } });
+  it('discards passwords from local employee profiles', () => {
+    expect(validationSchemas.employee({ first_name: 'Ana', last_name: 'Pérez', email: 'ana@example.com', password: 'short' })).toEqual({ ok: true, value: { first_name: 'Ana', last_name: 'Pérez', email: 'ana@example.com' } });
   });
 });

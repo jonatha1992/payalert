@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MemoryRateLimiter, SupabaseRateLimiter } from '../../lib/security/rateLimiter';
+import { MemoryRateLimiter, PostgresRateLimiter } from '../../lib/security/rateLimiter';
 import { withRateLimit } from '../../lib/security/withRateLimit';
 
 const config = { maxRequests: 1, windowMs: 1_000 };
@@ -20,7 +20,7 @@ describe('distributed rate limiting', () => {
   it('falls back in memory on an RPC error and logs no error contents or key', async () => {
     const log = vi.fn();
     const rpc = vi.fn(async () => ({ data: null, error: new Error('secret-token') }));
-    const limiter = new SupabaseRateLimiter(config, rpc, log);
+    const limiter = new PostgresRateLimiter(config, rpc, log);
     await expect(limiter.check('private-client-key')).resolves.toMatchObject({ allowed: true });
     await expect(limiter.check('private-client-key')).resolves.toMatchObject({ allowed: false });
     expect(log).toHaveBeenCalledTimes(2);

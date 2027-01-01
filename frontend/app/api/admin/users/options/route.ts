@@ -8,7 +8,7 @@ export async function GET(request: NextRequest) {
     if (!profile) throw new ScopeError('No autenticado', 401);
     if (profile.role !== 'admin') throw new ScopeError('Permiso insuficiente', 403);
     const db = getServiceClient();
-    const [stores, businesses] = await Promise.all([db.from('stores').select('id,name,business_id').order('name'), db.from('businesses').select('id,name').order('name')]);
+    const [stores, businesses] = await Promise.all([db.table('stores').select('id,name,business_id').order('name'), db.table('businesses').select('id,name').order('name')]);
     if (stores.error) throw stores.error;
     if (businesses.error) throw businesses.error;
     return NextResponse.json({ stores: stores.data ?? [], businesses: businesses.data ?? [] });

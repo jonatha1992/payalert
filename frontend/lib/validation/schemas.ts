@@ -1,4 +1,4 @@
-import { amount, email, enumOf, optionalText, password, phoneAR, requiredText, uuid, type ValidationResult, type Validator } from './rules';
+import { amount, email, enumOf, optionalText, phoneAR, requiredText, uuid, type ValidationResult, type Validator } from './rules';
 
 export type Schema = Validator<Record<string, unknown>>;
 type Field = { validator: Validator<unknown>; optional?: boolean };
@@ -23,7 +23,6 @@ const text = (min: number, max: number) => requiredText(min, max) as Validator<u
 const opt = (max: number) => optionalText(max) as Validator<unknown>;
 const optionalPhone = phoneAR as Validator<unknown>;
 const mail = email as Validator<unknown>;
-const pass = password as Validator<unknown>;
 const requiredPass: Validator<unknown> = (input) => typeof input === 'string' && input.length > 0
   ? { ok: true, value: input }
   : { ok: false, fields: { value: 'La contraseña es obligatoria.' } };
@@ -37,7 +36,7 @@ const employeeProfile = { first_name: { validator: text(1, 100) }, last_name: { 
 
 export const validationSchemas = {
   store: schema({ name: { validator: text(2, 80) }, address: { validator: opt(200), optional: true }, phone: { validator: optionalPhone, optional: true } }),
-  employee: schema({ ...employeeProfile, email: { validator: mail }, password: { validator: pass } }),
+  employee: schema({ ...employeeProfile, email: { validator: mail } }),
   employeeUpdate: schema(employeeProfile),
   expense: schema({ amount: { validator: money }, category: { validator: storeCategories }, description: { validator: text(1, 500) }, store_id: { validator: optionalUuid, optional: true } }),
   expectedCharge: schema({ amount: { validator: money }, reference: { validator: opt(120), optional: true }, connectionId: { validator: optionalUuid, optional: true } }),

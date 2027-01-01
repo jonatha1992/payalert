@@ -1,5 +1,7 @@
 # 📋 Planificación de Desarrollo - PayAlert SaaS
 
+Nota 31/12/2026: PayAlert ya no usa Supabase; ver BLUEPRINT.md.
+
 **Fecha de creación:** 2026-02-06  
 **Versión:** 1.0  
 **Estado:** MVP Funcional - Fase de Consolidación

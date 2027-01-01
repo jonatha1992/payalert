@@ -6,10 +6,10 @@ F1 is an Android-only native-app skeleton. This repo does not implement or distr
 
 - Node.js 22.13+ (React Native 0.88) and npm.
 - An Expo account (the free tier is sufficient for development builds) and EAS CLI (`npm install -g eas-cli`).
-- A Supabase project with Email/Password auth enabled and an API deployment with F0 Bearer support.
+- A PayAlert API deployment with Control Apps SSO configured, and a Control Apps account linked to a PayAlert user.
 - For remote Android push: a free Firebase project with an Android app whose package is `com.tecnofusion.payalert`.
 
-Copy `.env.example` to `.env` and set `EXPO_PUBLIC_API_BASE_URL`, `EXPO_PUBLIC_SUPABASE_URL`, and the public `EXPO_PUBLIC_SUPABASE_ANON_KEY`. These are public client settings; never put service-role credentials here.
+Copy `.env.example` to `.env` and set `EXPO_PUBLIC_API_BASE_URL`. It is a public client setting; never put server secrets here.
 
 ## Run locally
 
@@ -42,8 +42,8 @@ npx eas-cli build --platform android --profile preview
 
 ## F1 screens and behavior
 
-- Login: Supabase email/password; session tokens persist with Expo SecureStore.
-- Inicio: typed client calls `GET /api/reports/movements`, `/api/expected-payments`, and `/api/integrations` with `Authorization: Bearer <access_token>` and displays server-returned data.
+- Login: Control Apps credentials sent to `POST /api/mobile/session`; the returned PayAlert token persists with Expo SecureStore. Sign-out calls `DELETE /api/mobile/session`.
+- Inicio: typed client calls `GET /api/reports/movements`, `/api/expected-payments`, and `/api/integrations` with `Authorization: Bearer <token>` and displays server-returned data.
 - Notificaciones: asks Android permission, registers the Expo token at `POST /api/push/devices` as `platform: "android"`, supports authenticated `DELETE` revocation, and schedules a local test notification.
 - No company selector: the current session resolves one `users.business_id` per user; server determines authorization/scope.
 

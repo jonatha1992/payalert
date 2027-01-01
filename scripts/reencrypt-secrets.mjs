@@ -2,9 +2,9 @@
 import { createRequire } from 'node:module';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
-const { NEXT_PUBLIC_SUPABASE_URL: url, SUPABASE_SERVICE_ROLE_KEY: serviceKey, PAYMENTS_ENCRYPTION_KEY: activeKey, PAYMENTS_ENCRYPTION_KEY_ID: activeId = 'default', PAYMENTS_ENCRYPTION_KEYS: keyJson } = process.env;
-if (!url || !serviceKey || !activeKey) {
-  console.error('Missing NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, or PAYMENTS_ENCRYPTION_KEY');
+const { DATABASE_URL: connectionString, PAYMENTS_ENCRYPTION_KEY: activeKey, PAYMENTS_ENCRYPTION_KEY_ID: activeId = 'default', PAYMENTS_ENCRYPTION_KEYS: keyJson } = process.env;
+if (!connectionString || !activeKey) {
+  console.error('Missing DATABASE_URL or PAYMENTS_ENCRYPTION_KEY');
   process.exit(1);
 }
 const dryRun = process.argv.includes('--dry-run');
@@ -37,23 +37,29 @@ function encrypt(value) {
   return ['enc', 'v2', activeId, iv.toString('base64'), cipher.getAuthTag().toString('base64'), ciphertext.toString('base64')].join(':');
 }
 const require = createRequire(new URL('../frontend/package.json', import.meta.url));
-const { createClient } = require('@supabase/supabase-js');
-const client = createClient(url, serviceKey, { auth: { persistSession: false } });
+const { Client } = require('pg');
+const client = new Client({ connectionString, connectionTimeoutMillis: 5000 });
 let scanned = 0;
 let changed = 0;
-for (const column of ['credentials_encrypted', 'webhook_secret_encrypted']) {
-  const { data, error } = await client.from('payment_connections').select(`id, ${column}`).not(column, 'is', null);
-  if (error) throw error;
-  for (const row of data ?? []) {
-    scanned += 1;
-    const sealed = row[column];
-    if (sealed.startsWith(`enc:v2:${activeId}:`)) continue;
-    const updated = encrypt(decrypt(sealed));
-    changed += 1;
-    if (!dryRun) {
-      const { error: updateError } = await client.from('payment_connections').update({ [column]: updated }).eq('id', row.id);
-      if (updateError) throw updateError;
+await client.connect();
+try {
+  await client.query('BEGIN');
+  const { rows } = await client.query('SELECT id, credentials_encrypted, webhook_secret_encrypted FROM payment_connections FOR UPDATE');
+  for (const row of rows) {
+    const next = [row.credentials_encrypted, row.webhook_secret_encrypted].map((sealed) => {
+      if (sealed === null) return null;
+      scanned += 1;
+      if (sealed.startsWith(`enc:v2:${activeId}:`)) return sealed;
+      changed += 1;
+      return encrypt(decrypt(sealed));
+    });
+    if (!dryRun && (next[0] !== row.credentials_encrypted || next[1] !== row.webhook_secret_encrypted)) {
+      await client.query('UPDATE payment_connections SET credentials_encrypted = $1, webhook_secret_encrypted = $2 WHERE id = $3', [...next, row.id]);
     }
   }
+  await client.query(dryRun ? 'ROLLBACK' : 'COMMIT');
+} finally {
+  // Cerrar sin COMMIT descarta la transacción: nunca queda una rotación a medias.
+  await client.end();
 }
 console.log(JSON.stringify({ dryRun, scanned, wouldReencrypt: changed, reencrypted: dryRun ? 0 : changed }));

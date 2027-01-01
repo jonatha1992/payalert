@@ -1,14 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import { getServiceClient } from '@/lib/server/db';
 import webpush from 'web-push';
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!;
 const vapidPrivateKey = process.env.VAPID_PRIVATE_KEY!;
 const vapidSubject = process.env.VAPID_SUBJECT || 'mailto:soporte@payalert.com';
 
-const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
 // Configurar web-push
 if (vapidPublicKey && vapidPrivateKey) {
@@ -53,8 +50,8 @@ export async function POST(request: NextRequest) {
     }
 
     // Construir query base
-    let query = supabase
-      .from('push_subscriptions')
+    let query = getServiceClient()
+      .table('push_subscriptions')
       .select('*');
 
     // Filtrar por usuario o negocio
@@ -62,8 +59,8 @@ export async function POST(request: NextRequest) {
       query = query.eq('user_id', userId);
     } else if (businessId) {
       // Obtener todos los usuarios del negocio
-      const { data: users } = await supabase
-        .from('users')
+      const { data: users } = await getServiceClient()
+        .table('users')
         .select('id')
         .eq('business_id', businessId);
       
@@ -109,8 +106,8 @@ export async function POST(request: NextRequest) {
           if (error instanceof Error && 
               (error.message.includes('410') || error.message.includes('404'))) {
             // Eliminar suscripción inválida
-            await supabase
-              .from('push_subscriptions')
+            await getServiceClient()
+              .table('push_subscriptions')
               .delete()
               .eq('endpoint', sub.endpoint);
           }

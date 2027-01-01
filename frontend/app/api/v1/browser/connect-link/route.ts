@@ -11,7 +11,7 @@ function masked(email: string | undefined) { return email ? `${email[0]}***@${em
 async function audit(request: NextRequest, app: { id: string; business_id: string | null } | null, etapa: string, code: string, status: number, email: string | undefined, origin: string | null) {
   try {
     const db = getServiceClient();
-    const { error } = await db.from('audit_logs').insert({ action: 'browser_connect_link', entity_type: 'client_app', entity_id: app?.id ?? null, business_id: app?.business_id ?? null, user_id: null, new_data: { app: app?.id ?? null, etapa, code, status, email: masked(email), origin }, ip_address: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null, user_agent: request.headers.get('user-agent') });
+    const { error } = await db.table('audit_logs').insert({ action: 'browser_connect_link', entity_type: 'client_app', entity_id: app?.id ?? null, business_id: app?.business_id ?? null, user_id: null, new_data: { app: app?.id ?? null, etapa, code, status, email: masked(email), origin }, ip_address: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null, user_agent: request.headers.get('user-agent') });
     if (error) throw error;
   } catch (error) { console.error('[browser/connect-link] etapa=bitacora reason=insert_failed', error); }
 }
@@ -22,7 +22,7 @@ export async function OPTIONS(request: NextRequest) {
   if (!origin) return new NextResponse(null, { status: 403 });
   let allowed = false;
   if (slug) { const app = await loadClientApp(slug); allowed = !!app && app.allowed_origins.includes(origin); }
-  else { const { data } = await getServiceClient().from('client_apps').select('allowed_origins').eq('active', true); allowed = (data ?? []).some((row: { allowed_origins: string[] | null }) => (row.allowed_origins ?? []).includes(origin)); }
+  else { const { data } = await getServiceClient().table('client_apps').select('allowed_origins').eq('active', true); allowed = (data ?? []).some((row: { allowed_origins: string[] | null }) => (row.allowed_origins ?? []).includes(origin)); }
   if (!allowed) return new NextResponse(null, { status: 403 });
   return new NextResponse(null, { status: 204, headers: { ...corsHeaders(origin), 'Access-Control-Allow-Headers': 'Authorization, Content-Type' } });
 }

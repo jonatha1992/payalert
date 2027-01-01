@@ -1,3 +1,8 @@
+import { beforeAll } from 'vitest'
+import { tenantDatabase, uuid } from '../database'
+let fixture: Awaited<ReturnType<typeof tenantDatabase>>
+beforeAll(async () => { fixture = await tenantDatabase() }, 30000)
+import { transactions } from '@/db/schema'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
 
@@ -9,8 +14,8 @@ vi.mock('server-only', () => ({}));
 vi.mock('@/lib/server/hubWebhook', () => ({ applyHubPayment: vi.fn() }));
 vi.mock('@/lib/server/webhookQueue', () => ({ WebhookQueue: vi.fn(function () { return { enqueue: mocks.enqueue }; }) }));
 vi.mock('@/lib/server/webhookWorker', () => ({ processBatch: mocks.processBatch }));
-vi.mock('@/lib/server/session', () => ({ getServiceClient: vi.fn(() => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }) })) }));
-vi.mock('@/lib/server/paymentsRepository', () => ({ SupabasePaymentsRepository: vi.fn(function () { return {
+vi.mock('@/lib/server/session', () => ({ getServiceClient: () => fixture.store }));
+vi.mock('@/lib/server/paymentsRepository', () => ({ PostgresPaymentsRepository: vi.fn(function () { return {
   findConnectionByProviderAccount: mocks.findConnectionByProviderAccount,
   findConnectionByOrder: mocks.findConnectionByOrder,
   findConnectionById: mocks.findConnectionById,
@@ -95,10 +100,7 @@ describe('fast webhook acknowledgement', () => {
   it('dispatches push and email notifications in processWebhook without failing if email throws', async () => {
     const { processWebhook } = await import('@/lib/server/webhookHandler');
     const { ingestWebhook } = await import('@/lib/payments/ingest');
-    const { getServiceClient } = await import('@/lib/server/session');
-    vi.mocked(getServiceClient).mockReturnValue({
-      from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { business_id: 'biz-1' }, error: null }) }) }) }),
-    } as never);
+    await fixture.db.insert(transactions).values({ id: 'tx-99', business_id: uuid(1), amount: 2500, type: 'income' })
     vi.mocked(ingestWebhook).mockResolvedValue({
       notify: true,
       transactionId: 'tx-99',
@@ -112,7 +114,7 @@ describe('fast webhook acknowledgement', () => {
     expect(res.transactionId).toBe('tx-99');
     expect(mocks.sendPushToBusiness).toHaveBeenCalledTimes(1);
     expect(mocks.sendPaymentEmailToBusiness).toHaveBeenCalledWith(
-      { businessId: 'biz-1', storeId: 'store-1' },
+      { businessId: uuid(1), storeId: 'store-1' },
       { transactionId: 'tx-99', amount: 2500, currency: 'ARS', provider: 'uala', occurredAt: '2026-11-23T12:00:00.000Z' },
     );
     errorSpy.mockRestore();

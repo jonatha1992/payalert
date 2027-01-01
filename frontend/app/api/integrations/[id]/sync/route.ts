@@ -8,7 +8,7 @@ import { webhookRateLimiter } from '@/lib/security/rateLimiter';
 import { getClientIP } from '@/lib/security/withRateLimit';
 import { recordAuditEvent } from '@/lib/server/audit';
 import { logStructured } from '@/lib/server/structuredLog';
-import { CONNECTION_COLUMNS, SupabasePaymentsRepository, toConnection, type ConnectionRow } from '@/lib/server/paymentsRepository';
+import { CONNECTION_COLUMNS, PostgresPaymentsRepository, toConnection, type ConnectionRow } from '@/lib/server/paymentsRepository';
 import { ScopeError } from '@/lib/server/scope';
 import { getServiceClient, getSessionProfile, scopeErrorResponse } from '@/lib/server/session';
 import { requirePermission } from '@/lib/server/rbac';
@@ -23,14 +23,14 @@ async function handler(request: NextRequest, context: Context) {
     if (!businessId) throw new ScopeError('Usuario sin negocio asignado', 403);
     const { id } = await context.params;
     const db = getServiceClient();
-    const { data, error } = await db.from('payment_connections').select(CONNECTION_COLUMNS)
+    const { data, error } = await db.table('payment_connections').select(CONNECTION_COLUMNS)
       .eq('id', id).eq('business_id', businessId).neq('status', 'DISCONNECTED').maybeSingle<ConnectionRow>();
     if (error) throw error;
     if (!data) throw new ScopeError('Integración no encontrada', 403);
     const connection = toConnection(data);
     const connector = getConnector(connection.provider);
     if (!connector.listRecentTransactions) throw new ScopeError('La sincronización no está disponible para esta integración.', 400);
-    const dbRepo = new SupabasePaymentsRepository(db);
+    const dbRepo = new PostgresPaymentsRepository(db);
   const result = await syncConnectionPayments(connection, {
     listTransactions: selected => connector.listRecentTransactions!(selected),
       ingest: async (selected, transaction: NormalizedTransaction) => {
@@ -41,7 +41,7 @@ async function handler(request: NextRequest, context: Context) {
         return response.outcome === 'processed' ? 'processed' : response.outcome === 'duplicate' ? 'duplicate' : 'failed';
       },
       recordFreshness: async (selected, timestamp) => {
-        const { error: updateError } = await db.from('payment_connections').update({ last_sync_at: timestamp,
+        const { error: updateError } = await db.table('payment_connections').update({ last_sync_at: timestamp,
           last_sync_source: 'manual_provider_sync', updated_at: timestamp }).eq('id', selected.id).eq('business_id', businessId);
         if (updateError) throw updateError;
       },

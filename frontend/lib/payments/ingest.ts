@@ -1,5 +1,5 @@
 import { ProviderError } from './connectors/errors';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DataStore } from '@/lib/server/dataStore';
 import { reconcileDeviceNotificationHint } from './notificationHintReconciliation';
 import { asIdentifier, readWebhookBody } from './connectors/payload';
 import { matchTransaction, type MatchEvidence, type MatchingExpectedPayment, type MatchResult } from './matching';
@@ -40,7 +40,7 @@ export type ExpectedPaymentMatch =
 
 export interface PaymentsRepository {
   /** Database client is available to server adapters for hint reconciliation. */
-  db?: SupabaseClient;
+  db?: DataStore;
   findConnectionByProviderAccount(provider: Provider, providerAccountId: string): Promise<PaymentConnection | null>;
   findConnectionByOrder(provider: Provider, providerOrderId: string): Promise<PaymentConnection | null>;
   findConnectionById(id: string): Promise<PaymentConnection | null>;

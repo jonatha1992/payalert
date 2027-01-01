@@ -1,3 +1,7 @@
+import { beforeAll } from 'vitest'
+import { tenantDatabase, uuid } from '../database'
+let fixture: Awaited<ReturnType<typeof tenantDatabase>>
+beforeAll(async () => { fixture = await tenantDatabase() }, 30000)
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { createBrowserCharge } from '@/lib/server/browserCharge';
 import type { ClientApp } from '@/lib/server/clientApps';
@@ -8,38 +12,12 @@ type ChargeUpdate = Parameters<typeof updateCreatingCharge>[1] & { id: string };
 type PreferenceBody = { auto_return?: string; back_urls: Record<string, string> };
 
 const mocks = vi.hoisted(() => ({
-  feeData: null,
-  feeError: null,
-  connectionData: {
-    provider: 'mercado_pago',
-    status: 'CONNECTED',
-    credentials_encrypted: 'sealed',
-  },
-  connectionError: null,
   claimedCharge: null as Claim | null,
   updatedCharge: null as ChargeUpdate | null,
   fetchCalls: [] as { url: string; init: { body: string }; body: PreferenceBody }[],
 }));
 
-vi.mock('@/lib/server/session', () => ({
-  getServiceClient: () => ({
-    from: (table: string) => ({
-      select: (_cols: string) => ({
-        eq: (col1: string, val1: unknown) => ({
-          eq: (col2: string, val2: unknown) => ({
-            maybeSingle: async () => ({ data: mocks.connectionData, error: mocks.connectionError }),
-          }),
-          maybeSingle: async () => ({ data: mocks.feeData, error: mocks.feeError }),
-        }),
-      }),
-      delete: () => ({
-        eq: () => ({
-          eq: async () => ({ error: null }),
-        }),
-      }),
-    }),
-  }),
-}));
+vi.mock('@/lib/server/session', () => ({ getServiceClient: () => fixture.store }));
 
 vi.mock('@/lib/payments/secretBox', () => ({
   decryptSecret: () => JSON.stringify({ access_token: 'test-mp-token' }),
@@ -60,10 +38,10 @@ vi.mock('@/lib/server/hubCharges', () => ({
 }));
 
 const fakeApp: ClientApp = {
-  id: 'app-huellitas',
+  id: uuid(5),
   slug: 'huellitas',
-  business_id: 'biz-1',
-  connection_id: 'conn-1',
+  business_id: uuid(1),
+  connection_id: uuid(4),
   allowed_origins: ['https://huellitasfelices.web.app', 'http://localhost:5000'],
   api_key_hash: 'hash',
   active: true,

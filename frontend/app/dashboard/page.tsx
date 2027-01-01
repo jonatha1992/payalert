@@ -23,7 +23,6 @@ import { useDashboardStats } from '@/hooks/useDashboardStats';
 import { useStorePaymentPolling } from '@/hooks/useStorePaymentPolling';
 import { useState, useEffect, useRef } from 'react';
 import { usePaymentSound } from '@/hooks/useLocalNotificationPreferences';
-import { supabase } from '@/lib/supabaseClient';
 import audioManager from '@/lib/audioManager';
 import { isToastEnabled } from '@/lib/notificationPreferences';
 
@@ -85,7 +84,6 @@ interface Payment {
 }
 
 function EmployeeTerminal({ profile }: { profile: Profile }) {
-    const { webSso } = useAuth();
     const [payments, setPayments] = useState<Payment[]>([]);
     const [listening, setListening] = useState(false);
     const assignedStoreId = profile.assigned_store_id;
@@ -94,7 +92,7 @@ function EmployeeTerminal({ profile }: { profile: Profile }) {
     const [lastPayment, setLastPayment] = useState<Payment | null>(null);
     const notificationTimer = useRef<number | undefined>(undefined);
 
-    useStorePaymentPolling(webSso && assignedStoreId ? { businessId: profile.business_id, storeId: assignedStoreId } : null, (rows, previous) => {
+    useStorePaymentPolling(assignedStoreId ? { businessId: profile.business_id, storeId: assignedStoreId } : null, (rows, previous) => {
         setListening(true);
         if (!previous || !assignedStoreId) return;
         const confirmedIds = new Set(previous.filter(row => row.status === 'completed').map(row => row.id));
@@ -114,7 +112,7 @@ function EmployeeTerminal({ profile }: { profile: Profile }) {
         if (audioEnabled) void audioManager.playPaymentNotification();
     });
 
-    useEffect(() => () => window.clearTimeout(notificationTimer.current), [webSso, assignedStoreId]);
+    useEffect(() => () => window.clearTimeout(notificationTimer.current), [assignedStoreId]);
 
     const toggleAudio = () => {
         const newValue = !audioEnabled;
@@ -126,41 +124,6 @@ function EmployeeTerminal({ profile }: { profile: Profile }) {
         }
     };
 
-    useEffect(() => {
-        if (webSso || !assignedStoreId) return;
-
-        const channel = supabase
-            .channel('payments-channel')
-            .on(
-                'postgres_changes',
-                { event: 'INSERT', schema: 'public', table: 'payments' },
-                (payload) => {
-                    const newPayment = payload.new as Payment;
-                    if (newPayment.store_id === assignedStoreId) {
-                        setPayments(prev => [newPayment, ...prev].slice(0, 10));
-                        setLastPayment(newPayment);
-
-                        if (isToastEnabled()) {
-                            setShowNotification(true);
-                            // Ocultar notificación después de 3 segundos
-                            setTimeout(() => setShowNotification(false), 3000);
-                        }
-                        
-                        // Reproducir sonido
-                        if (audioEnabled) {
-                            void audioManager.playPaymentNotification();
-                        }
-                    }
-                }
-            )
-            .subscribe((status) => {
-                if (status === 'SUBSCRIBED') setListening(true);
-            });
-
-        return () => {
-            supabase.removeChannel(channel);
-        };
-    }, [assignedStoreId, audioEnabled, webSso]);
 
     return (
         <div className="space-y-8 min-w-0 animate-in fade-in duration-500">

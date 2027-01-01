@@ -1,5 +1,7 @@
 # 02 — Requerimientos
 
+Nota 31/12/2026: PayAlert ya no usa Supabase; ver BLUEPRINT.md.
+
 IDs únicos y verificables. La definición vive aquí; el estado de cada requisito aparece exclusivamente en [06-trazabilidad.md](06-trazabilidad.md). La etiqueta `[Inferido]` distingue criterio derivado del comportamiento existente, no una promesa de producto.
 
 ## Requerimientos funcionales

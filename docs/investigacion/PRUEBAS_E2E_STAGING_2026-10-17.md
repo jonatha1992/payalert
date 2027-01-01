@@ -1,5 +1,7 @@
 # Pruebas E2E reales contra payalert-kappa y staging — 2026-10-17
 
+Nota 31/12/2026: PayAlert ya no usa Supabase; ver BLUEPRINT.md.
+
 ## Resumen
 
 Se probaron endpoints desplegados de `https://payalert-kappa.vercel.app` con cuatro usuarios sintéticos creados por Auth Admin y fixtures temporales solo en el proyecto staging `aiobbjrvzhegyagthxdr`. No se invocaron APIs reales de Mercado Pago/Ualá ni se ejecutó el worker con eventos pendientes. Los cuatro usuarios Auth y todas las filas e2e fueron borrados; la lectura final confirmó cero perfiles `e2e-*` y cero negocios `e2e-*`.

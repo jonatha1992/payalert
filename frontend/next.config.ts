@@ -49,7 +49,7 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/:path*",
-        headers: buildSecurityHeaders(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NODE_ENV === "development"),
+        headers: buildSecurityHeaders(process.env.NODE_ENV === "development"),
       },
     ];
   },

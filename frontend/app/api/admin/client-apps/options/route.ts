@@ -9,11 +9,11 @@ export async function GET(request: NextRequest) {
     if (profile.role !== 'admin') throw new ScopeError('Permiso insuficiente', 403);
     const db = getServiceClient();
     if (request.nextUrl.searchParams.get('connections') === '1') {
-      const { data, error } = await db.from('payment_connections').select('id, business_id, provider, status, label').neq('status', 'DISCONNECTED').order('created_at', { ascending: false });
+      const { data, error } = await db.table('payment_connections').select('id, business_id, provider, status, label').neq('status', 'DISCONNECTED').order('created_at', { ascending: false });
       if (error) throw error;
       return NextResponse.json({ connections: data ?? [] });
     }
-    const { data, error } = await db.from('businesses').select('id, name').order('name');
+    const { data, error } = await db.table('businesses').select('id, name').order('name');
     if (error) throw error;
     return NextResponse.json({ businesses: data ?? [] });
   } catch (error) {

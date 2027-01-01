@@ -39,13 +39,13 @@ interface ExpoResponse { data?: ExpoTicket[] }
 
 async function resolveRecipients(target: PushTarget): Promise<Recipient[]> {
   const db = getServiceClient();
-  const { data: users, error } = await db.from('users').select('id, role, assigned_store_id').eq('business_id', target.businessId);
+  const { data: users, error } = await db.table('users').select('id, role, assigned_store_id').eq('business_id', target.businessId);
   if (error) throw error;
   const allowedIds = target.userIds ? new Set(target.userIds) : null;
   const recipients = (users ?? []).filter((user) => (!target.storeId || user.role === 'owner' || user.assigned_store_id === target.storeId)
     && (!allowedIds || allowedIds.has(user.id)));
   if (!recipients.length) return [];
-  const { data: preferences, error: prefsError } = await db.from('user_notification_preferences')
+  const { data: preferences, error: prefsError } = await db.table('user_notification_preferences')
     .select('user_id, push_enabled').eq('business_id', target.businessId).in('user_id', recipients.map((user) => user.id));
   if (prefsError) throw prefsError;
   const prefs = new Map((preferences ?? []).map((row) => [row.user_id, row.push_enabled]));
@@ -54,7 +54,7 @@ async function resolveRecipients(target: PushTarget): Promise<Recipient[]> {
 
 async function sendWebPush(userIds: string[], notification: PushNotificationPayload) {
   const db = getServiceClient();
-  const { data: subscriptions, error } = await db.from('push_subscriptions').select('endpoint, p256dh, auth').in('user_id', userIds);
+  const { data: subscriptions, error } = await db.table('push_subscriptions').select('endpoint, p256dh, auth').in('user_id', userIds);
   if (error) throw error;
   if (!subscriptions?.length) return { sent: 0, failed: 0, total: 0 };
   if (!configureVapid()) throw new Error('VAPID keys are not configured');
@@ -66,7 +66,7 @@ async function sendWebPush(userIds: string[], notification: PushNotificationPayl
       const status = (error as { statusCode?: number }).statusCode;
       logStructured('push_web_delivery_failed', { statusCode: typeof status === 'number' ? status : null });
       if (status === 404 || status === 410) {
-        const { error: cleanupError } = await db.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
+        const { error: cleanupError } = await db.table('push_subscriptions').delete().eq('endpoint', sub.endpoint);
         if (cleanupError) logStructured('push_web_cleanup_failed');
       }
       return false;
@@ -78,7 +78,7 @@ async function sendWebPush(userIds: string[], notification: PushNotificationPayl
 
 async function sendExpoPush(userIds: string[], businessId: string, notification: PushNotificationPayload) {
   const db = getServiceClient();
-  const { data: tokens, error } = await db.from('device_push_tokens').select('id, expo_push_token').eq('business_id', businessId)
+  const { data: tokens, error } = await db.table('device_push_tokens').select('id, expo_push_token').eq('business_id', businessId)
     .is('revoked_at', null).in('user_id', userIds);
   if (error) throw error;
   if (!tokens?.length) return { sent: 0, failed: 0, total: 0 };
@@ -97,7 +97,7 @@ async function sendExpoPush(userIds: string[], businessId: string, notification:
       if (ticket?.status === 'ok') { sent += 1; continue; }
       failed += 1;
       if (ticket?.details?.error === 'DeviceNotRegistered') {
-        const { error: revokeError } = await db.from('device_push_tokens').update({ revoked_at: new Date().toISOString() })
+        const { error: revokeError } = await db.table('device_push_tokens').update({ revoked_at: new Date().toISOString() })
           .eq('id', token.id).eq('business_id', businessId);
         if (revokeError) logStructured('expo_push_revoke_failed');
       }

@@ -10,7 +10,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (profile.role !== 'admin') throw new ScopeError('Permiso insuficiente', 403);
     const { id } = await context.params;
     const db = getServiceClient();
-    const { data: app, error: appError } = await db.from('client_apps').select('id,slug,active,connection_id').eq('id', id).maybeSingle();
+    const { data: app, error: appError } = await db.table('client_apps').select('id,slug,active,connection_id').eq('id', id).maybeSingle();
     if (appError) throw appError;
     if (!app) throw new ScopeError('App vinculada no encontrada.', 404);
     if (!app.active) throw new ScopeError('La app está inactiva; activala antes de generar un enlace.', 400);

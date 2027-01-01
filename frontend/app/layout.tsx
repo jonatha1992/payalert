@@ -7,7 +7,6 @@ import AppVersion from "@/components/AppVersion";
 import MadeBy from "@/components/MadeBy";
 import { Toaster } from "sonner";
 import { QueryProvider } from "@/components/QueryProvider";
-import { webSsoEnabled } from "@/lib/server/webSsoHttp";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -62,7 +61,7 @@ export default async function RootLayout({
     <html lang="en">
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-screen flex flex-col`}>
         <QueryProvider>
-          <AuthProvider webSso={webSsoEnabled()}>
+          <AuthProvider>
             <main className="flex-1">{children}</main>
             <footer className="flex w-full flex-wrap items-center justify-center gap-x-4 px-3 py-2">
               <AppVersion />

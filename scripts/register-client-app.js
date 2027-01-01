@@ -49,31 +49,51 @@ function parseFlags(args) {
   }
   return flags;
 }
-function serviceClient() {
-  required(process.env.SUPABASE_URL, 'SUPABASE_URL');
-  required(process.env.SUPABASE_SERVICE_ROLE_KEY, 'SUPABASE_SERVICE_ROLE_KEY');
-  const { createClient } = frontendRequire('@supabase/supabase-js');
-  return createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+async function withDatabase(action) {
+  const connectionString = required(process.env.DATABASE_URL, 'DATABASE_URL');
+  const { Client } = frontendRequire('pg');
+  const db = new Client({ connectionString, connectionTimeoutMillis: 5000 });
+  await db.connect();
+  try {
+    await db.query('BEGIN');
+    const result = await action(db);
+    await db.query('COMMIT');
+    return result;
+  } finally {
+    // Cerrar sin COMMIT descarta la transacción: no quedan altas a medias.
+    await db.end();
+  }
 }
 async function createInvite(db, slug, hours, options = {}) {
   const token = options.token ?? createInviteToken(options.randomBytes);
   const now = options.now ?? new Date();
-  const { data: app, error: appError } = await db.from('client_apps').select('id').eq('slug', slug).eq('active', true).maybeSingle();
-  if (appError) throw new Error('Could not load active client app (' + (appError.code || 'database_error') + ')');
+  const { rows: [app] } = await db.query('SELECT id FROM client_apps WHERE slug = $1 AND active', [slug]);
   if (!app) throw new Error(`Active client app not found: ${slug}`);
-  const { error } = await db.from('connect_invites').insert({ client_app_id: app.id, token_hash: inviteTokenHash(token), expires_at: new Date(now.getTime() + hours * 3_600_000).toISOString() });
-  if (error) throw new Error('Invite creation failed (' + (error.code || 'database_error') + ')');
+  await db.query('INSERT INTO connect_invites (client_app_id, token_hash, expires_at) VALUES ($1, $2, $3)', [app.id, inviteTokenHash(token), new Date(now.getTime() + hours * 3_600_000).toISOString()]);
   return inviteUrl(token, options.baseUrl);
 }
 async function getOrCreateBusiness(db, slug, businessId) {
   if (businessId) return businessId;
   const name = `app:${slug}`;
-  const { data: existing, error: lookupError } = await db.from('businesses').select('id').eq('name', name).maybeSingle();
-  if (lookupError) throw new Error('Could not find hidden business (' + (lookupError.code || 'database_error') + ')');
-  if (existing) return existing.id;
-  const { data: created, error: createError } = await db.from('businesses').insert({ name }).select('id').single();
-  if (createError) throw new Error('Hidden business creation failed (' + (createError.code || 'database_error') + ')');
+  const { rows } = await db.query('SELECT id FROM businesses WHERE name = $1 LIMIT 2', [name]);
+  if (rows.length > 1) throw new Error(`More than one hidden business is named ${name}`);
+  if (rows[0]) return rows[0].id;
+  const { rows: [created] } = await db.query('INSERT INTO businesses (name) VALUES ($1) RETURNING id', [name]);
   return created.id;
+}
+async function registerApp(db, config) {
+  const businessId = await getOrCreateBusiness(db, config.slug, config.business_id);
+  if (config.connection_id) {
+    const { rows } = await db.query('SELECT id FROM payment_connections WHERE id = $1 AND business_id = $2', [config.connection_id, businessId]);
+    if (!rows[0]) throw new Error('Payment connection ' + config.connection_id + ' does not belong to business ' + businessId);
+  }
+  const apiKey = 'pa_' + randomBytes(32).toString('base64url');
+  await db.query(
+    'INSERT INTO client_apps (slug, business_id, api_key_hash, allowed_origins, connection_id, connect_return_url, deposit_default, active) VALUES ($1, $2, $3, $4, $5, $6, $7, true)',
+    [config.slug, businessId, apiKeyHash(apiKey), config.allowed_origins, config.connection_id ?? null, config.connect_return_url ?? null, config.deposit_default ?? 5000],
+  );
+  const invite = config.connection_id ? null : await createInvite(db, config.slug, config.invite_hours === undefined ? 24 : parseHours(String(config.invite_hours)));
+  return { apiKey, invite };
 }
 async function main() {
   const args = process.argv.slice(2);
@@ -87,8 +107,7 @@ async function main() {
       console.log(JSON.stringify({ valid: true, slug, hours, token_hash: inviteTokenHash(token), url: inviteUrl(token) }));
       return;
     }
-    const url = await createInvite(serviceClient(), slug, hours);
-    console.log(url);
+    console.log(await withDatabase((db) => createInvite(db, slug, hours)));
     return;
   }
 
@@ -102,20 +121,10 @@ async function main() {
     console.log(JSON.stringify({ valid: true, slug: config.slug, business_id: config.business_id, connection_id: config.connection_id ?? null, allowed_origins: config.allowed_origins, deposit_default: config.deposit_default ?? 5000, connect_return_url: config.connect_return_url ?? null }));
     return;
   }
-  const db = serviceClient();
-  const businessId = await getOrCreateBusiness(db, config.slug, config.business_id);
-  if (config.connection_id) {
-    const { data: connection, error: connectionError } = await db.from('payment_connections').select('id').eq('id', config.connection_id).eq('business_id', businessId).maybeSingle();
-    if (connectionError) throw new Error('Could not validate payment connection (' + (connectionError.code || 'database_error') + ')');
-    if (!connection) throw new Error('Payment connection ' + config.connection_id + ' does not belong to business ' + businessId);
-  }
-  const apiKey = 'pa_' + randomBytes(32).toString('base64url');
-  const hash = apiKeyHash(apiKey);
-  const { error } = await db.from('client_apps').insert({ slug: config.slug, business_id: businessId, api_key_hash: hash, allowed_origins: config.allowed_origins, connection_id: config.connection_id ?? null, connect_return_url: config.connect_return_url ?? null, deposit_default: config.deposit_default ?? 5000, active: true });
-  if (error) throw new Error('Client app registration failed (' + (error.code || 'database_error') + ')');
+  const { apiKey, invite } = await withDatabase((db) => registerApp(db, config));
   console.log(apiKey);
-  if (!config.connection_id) console.log(await createInvite(db, config.slug, config.invite_hours === undefined ? 24 : parseHours(String(config.invite_hours))));
+  if (invite) console.log(invite);
 }
-module.exports = { apiKeyHash, createInvite, createInviteToken, getOrCreateBusiness, inviteTokenHash, inviteUrl, parseHours, validateConfig, validateReturnUrl };
+module.exports = { apiKeyHash, createInvite, createInviteToken, getOrCreateBusiness, inviteTokenHash, inviteUrl, parseHours, registerApp, validateConfig, validateReturnUrl };
 
 if (require.main === module) main().catch((error) => { console.error('Registration failed: ' + (error instanceof Error ? error.message : 'unknown error')); process.exitCode = 1; });

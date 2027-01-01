@@ -1,7 +1,7 @@
 import 'server-only';
 import { getConnector } from '@/lib/payments/connectors';
 import { decryptSecret } from '@/lib/payments/secretBox';
-import { SupabasePaymentsRepository } from '@/lib/server/paymentsRepository';
+import { PostgresPaymentsRepository } from '@/lib/server/paymentsRepository';
 import { getServiceClient } from '@/lib/server/session';
 import { applyHubPayment } from '@/lib/server/hubWebhook';
 import type { ClientApp } from '@/lib/server/clientApps';
@@ -20,7 +20,7 @@ export async function activeCheckCharge(app: ClientApp, charge: HubCharge, deps:
   if (now - (lastCheck.get(charge.id) ?? 0) < MIN_INTERVAL_MS) return false;
   lastCheck.set(charge.id, now);
   const db = getServiceClient();
-  const { data: row, error } = await db.from('payment_connections').select('credentials_encrypted')
+  const { data: row, error } = await db.table('payment_connections').select('credentials_encrypted')
     .eq('id', app.connection_id).maybeSingle<{ credentials_encrypted: string }>();
   if (error || !row) return false;
   const { access_token } = JSON.parse(decryptSecret(row.credentials_encrypted)) as { access_token: string };
@@ -30,7 +30,7 @@ export async function activeCheckCharge(app: ClientApp, charge: HubCharge, deps:
   const body = await res.json() as { results?: Array<{ id: number | string }> };
   const ids = (body.results ?? []).map((p) => String(p.id)).slice(0, 5);
   if (!ids.length) return false;
-  const repo = new SupabasePaymentsRepository(db);
+  const repo = new PostgresPaymentsRepository(db);
   const connection = await repo.findConnectionById(app.connection_id);
   if (!connection) return false;
   const connector = getConnector('mercado_pago');

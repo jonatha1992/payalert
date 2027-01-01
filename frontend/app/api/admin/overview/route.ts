@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionProfile, getServiceClient } from '@/lib/server/session';
 import { ScopeError } from '@/lib/server/scope';
 
-async function count(db: ReturnType<typeof getServiceClient>, table: string) {
-  const { count: total, error } = await db.from(table).select('*', { count: 'exact', head: true });
+async function count(db: ReturnType<typeof getServiceClient>, table: keyof typeof import('@/db/schema')) {
+  const { count: total, error } = await db.table(table).select('*', { count: 'exact', head: true });
   if (error) throw error;
   return total ?? 0;
 }
@@ -20,11 +20,11 @@ export async function GET(request: NextRequest) {
     const month = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
     const [businesses, users, appsResult, connectionsResult, todayResult, monthResult, auditResult] = await Promise.all([
       count(db, 'businesses'), count(db, 'users'),
-      db.from('client_apps').select('id,connection_id'),
-      db.from('payment_connections').select('id,provider,status'),
-      db.from('hub_charges').select('status,created_at').gte('created_at', today),
-      db.from('hub_charges').select('status,created_at').gte('created_at', month),
-      db.from('audit_logs').select('action,created_at,user_id,users(email,first_name,last_name)').order('created_at', { ascending: false }).limit(8),
+      db.table('client_apps').select('id,connection_id'),
+      db.table('payment_connections').select('id,provider,status'),
+      db.table('hub_charges').select('status,created_at').gte('created_at', today),
+      db.table('hub_charges').select('status,created_at').gte('created_at', month),
+      db.table('audit_logs').select('action,created_at,user_id,users(email,first_name,last_name)').order('created_at', { ascending: false }).limit(8),
     ]);
     for (const result of [appsResult, connectionsResult, todayResult, monthResult, auditResult]) {
       if (result.error) throw result.error;

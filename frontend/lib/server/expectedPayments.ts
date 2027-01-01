@@ -41,7 +41,7 @@ function toView(row: Row): ExpectedPaymentView {
 /** Marks WAITING rows past their deadline as EXPIRED (cheap, called on read). */
 async function expireStale(businessId: string): Promise<void> {
   await getServiceClient()
-    .from('expected_payments')
+    .table('expected_payments')
     .update({ status: 'EXPIRED' })
     .eq('business_id', businessId)
     .eq('status', 'WAITING')
@@ -51,7 +51,7 @@ async function expireStale(businessId: string): Promise<void> {
 export async function listExpectedPayments(scope: ResolvedScope, status?: string | null): Promise<ExpectedPaymentView[]> {
   await expireStale(scope.businessId);
   let query = getServiceClient()
-    .from('expected_payments')
+    .table('expected_payments')
     .select(COLUMNS)
     .eq('business_id', scope.businessId)
     .order('created_at', { ascending: false })
@@ -65,7 +65,7 @@ export async function listExpectedPayments(scope: ResolvedScope, status?: string
 
 export async function getExpectedPayment(scope: ResolvedScope, id: string): Promise<ExpectedPaymentView> {
   await expireStale(scope.businessId);
-  let query = getServiceClient().from('expected_payments').select(COLUMNS).eq('id', id).eq('business_id', scope.businessId);
+  let query = getServiceClient().table('expected_payments').select(COLUMNS).eq('id', id).eq('business_id', scope.businessId);
   if (scope.storeId) query = query.eq('store_id', scope.storeId);
   const { data, error } = await query.maybeSingle<Row>();
   if (error) throw error;
@@ -89,7 +89,7 @@ export async function createExpectedPayment(
   let connectionRow: ConnectionRow | null = null;
   if (input.connectionId) {
     const { data } = await db
-      .from('payment_connections')
+      .table('payment_connections')
       .select(CONNECTION_COLUMNS)
       .eq('id', input.connectionId)
       .eq('business_id', scope.businessId)
@@ -103,7 +103,7 @@ export async function createExpectedPayment(
   }
 
   const { data: created, error } = await db
-    .from('expected_payments')
+    .table('expected_payments')
     .insert({
       business_id: scope.businessId,
       store_id: scope.storeId,
@@ -135,7 +135,7 @@ export async function createExpectedPayment(
           failureUrl: `${urls.origin}/dashboard/terminal?cobro=${created.id}&error=1`,
         });
         const { data: updated, error: updateError } = await db
-          .from('expected_payments')
+          .table('expected_payments')
           .update({ provider_order_id: charge.providerOrderId, checkout_url: charge.checkoutUrl })
           .eq('id', created.id)
           .select(COLUMNS)
@@ -143,7 +143,7 @@ export async function createExpectedPayment(
         if (updateError) throw updateError;
         return toView(updated);
       } catch (chargeError) {
-        await db.from('expected_payments').update({ status: 'CANCELLED' }).eq('id', created.id);
+        await db.table('expected_payments').update({ status: 'CANCELLED' }).eq('id', created.id);
         console.error('[expected-payments] charge creation failed:', chargeError instanceof Error ? chargeError.message : 'unknown');
         throw new ScopeError('No pudimos generar el link de cobro con el proveedor. Probá de nuevo.', 400);
       }
@@ -156,20 +156,20 @@ export async function dismissExpectedPaymentCandidate(
   scope: ResolvedScope, userId: string, id: string, transactionId: string,
 ): Promise<void> {
   const db = getServiceClient();
-  const { data: candidate, error } = await db.from('expected_payments')
+  const { data: candidate, error } = await db.table('expected_payments')
     .select('match_candidates').eq('id', id).eq('business_id', scope.businessId)
     .maybeSingle<{ match_candidates: ExpectedPayment['match_candidates'] }>();
   if (error) throw error;
   if (!candidate) throw new ScopeError('El cobro no tiene candidatos para descartar', 400);
   const matched = candidate.match_candidates.find(item => item.transaction_id === transactionId);
   if (!matched) throw new ScopeError('El candidato no pertenece a este cobro', 400);
-  const { data: transaction, error: transactionError } = await db.from('transactions')
+  const { data: transaction, error: transactionError } = await db.table('transactions')
     .select('id, amount, currency, metadata').eq('id', transactionId)
     .eq('business_id', scope.businessId).maybeSingle<{ id: string; amount: number; currency: string; metadata: Record<string, unknown> | null }>();
   if (transactionError) throw transactionError;
     if (!transaction) throw new ScopeError('Movimiento no encontrado', 400);
   const remaining = candidate.match_candidates.filter(item => item.transaction_id !== transactionId);
-  const { data: updated, error: updateError } = await db.from('expected_payments')
+  const { data: updated, error: updateError } = await db.table('expected_payments')
     .update({ match_candidates: remaining, match_score: remaining[0]?.score ?? null,
       status: remaining.length ? 'MANUAL_REVIEW' : 'WAITING' })
     .eq('id', id).eq('business_id', scope.businessId).eq('status', 'MANUAL_REVIEW')
@@ -198,13 +198,13 @@ export async function updateExpectedPayment(
     if (!['WAITING', 'MANUAL_REVIEW'].includes(current.status)) {
       throw new ScopeError('Solo se pueden cancelar cobros pendientes', 400);
     }
-    await db.from('expected_payments').update({ status: 'CANCELLED' }).eq('id', id).eq('business_id', scope.businessId);
+    await db.table('expected_payments').update({ status: 'CANCELLED' }).eq('id', id).eq('business_id', scope.businessId);
   } else {
     if (!['WAITING', 'MANUAL_REVIEW'].includes(current.status)) {
       throw new ScopeError('El cobro ya está resuelto', 400);
     }
     const { data: tx, error: transactionError } = await db
-        .from('transactions')
+        .table('transactions')
         .select('id, provider_status, expected_payment_id, store_id, amount, currency, occurred_at, metadata, provider')
       .eq('id', action.transactionId)
       .eq('business_id', scope.businessId)
@@ -216,33 +216,33 @@ if (transactionError) throw transactionError;
     if (tx.expected_payment_id && tx.expected_payment_id !== id) {
       throw new ScopeError('Ese movimiento ya está asignado a otro cobro', 400);
     }
-    const { data: matched, error } = await db
-      .from('expected_payments')
-      .update({ status: 'MATCHED', matched_transaction_id: tx.id, matched_at: new Date().toISOString(), match_score: null, match_candidates: [] })
-      .eq('id', id)
-      .eq('business_id', scope.businessId)
-      .in('status', ['WAITING', 'MANUAL_REVIEW'])
-      .select('id')
-      .maybeSingle<{ id: string }>();
-    if (error) {
-      if (error.code === '23505') throw new ScopeError('Ese movimiento ya está asignado a otro cobro', 400);
-      throw error;
-    }
-    if (!matched) throw new ScopeError('El cobro ya fue resuelto o el movimiento ya está asignado', 400);
-    const { data: linked, error: linkError } = await db
-      .from('transactions')
-      .update({ expected_payment_id: id })
-      .eq('id', tx.id)
-      .eq('business_id', scope.businessId)
-      .is('expected_payment_id', null)
-      .select('id')
-      .maybeSingle<{ id: string }>();
-    if (linkError) throw linkError;
-    if (!linked) {
-      await db.from('expected_payments').update({ status: current.status, matched_transaction_id: null, matched_at: null })
-        .eq('id', id).eq('business_id', scope.businessId).eq('status', 'MATCHED').eq('matched_transaction_id', tx.id);
-      throw new ScopeError('Ese movimiento ya está asignado a otro cobro', 400);
-    }
+    await db.transaction(async db => {
+      const { data: matched, error } = await db
+        .table('expected_payments')
+        .update({ status: 'MATCHED', matched_transaction_id: tx.id, matched_at: new Date().toISOString(), match_score: null, match_candidates: [] })
+        .eq('id', id)
+        .eq('business_id', scope.businessId)
+        .in('status', ['WAITING', 'MANUAL_REVIEW'])
+        .select('id')
+        .maybeSingle<{ id: string }>();
+      if (error) {
+        if (error.code === '23505') throw new ScopeError('Ese movimiento ya está asignado a otro cobro', 400);
+        throw error;
+      }
+      if (!matched) throw new ScopeError('El cobro ya fue resuelto o el movimiento ya está asignado', 400);
+      const { data: linked, error: linkError } = await db
+        .table('transactions')
+        .update({ expected_payment_id: id })
+        .eq('id', tx.id)
+        .eq('business_id', scope.businessId)
+        .is('expected_payment_id', null)
+        .select('id')
+        .maybeSingle<{ id: string }>();
+      if (linkError) throw linkError;
+      if (!linked) {
+        throw new ScopeError('Ese movimiento ya está asignado a otro cobro', 400);
+      }
+    });
     await recordAuditEvent(db, { businessId: scope.businessId, actorId: userId, action: 'MANUAL_RESOLUTION', entityType: 'expected_payment', entityId: id,
       newData: { transaction_id: tx.id, resolution: 'matched', amount: tx.amount, currency: tx.currency,
         reference: typeof tx.metadata?.external_reference === 'string' ? tx.metadata.external_reference : null } });

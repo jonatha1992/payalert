@@ -1,9 +1,14 @@
+import { beforeAll } from 'vitest'
+import { tenantDatabase, uuid } from '../database'
+let fixture: Awaited<ReturnType<typeof tenantDatabase>>
+beforeAll(async () => { fixture = await tenantDatabase() }, 30000)
+import { payment_connections } from '@/db/schema'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 const mocks = vi.hoisted(() => ({
   app: { id: 'app-1', business_id: 'biz-1', connection_id: 'conn-1', allowed_origins: ['https://shop.test'], deposit_default: 5000 },
-  authenticate: vi.fn(), getService: vi.fn(), maybeSingle: vi.fn(),
+  authenticate: vi.fn(), getService: vi.fn(),
 }));
 vi.mock('@/lib/server/hubAuth', () => ({ authenticateClientApp: mocks.authenticate }));
 vi.mock('@/lib/server/session', () => ({ getServiceClient: mocks.getService }));
@@ -17,10 +22,10 @@ describe('GET /api/v1/status', () => {
     mocks.authenticate.mockImplementation(async (req: Request) => {
       if (req.headers.get('authorization') !== 'Bearer good') return { app: null, response: new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 }) };
       if (req.headers.get('origin') !== 'https://shop.test') return { app: null, response: new Response(JSON.stringify({ error: 'forbidden' }), { status: 403 }) };
-      return { app: mocks.app, response: null };
+      return { app: { ...mocks.app, connection_id: uuid(4), business_id: uuid(1) }, response: null };
     });
-    mocks.maybeSingle.mockResolvedValue({ data: { status: 'CONNECTED' }, error: null });
-    mocks.getService.mockReturnValue({ from: (table: string) => ({ select: (columns: string) => ({ eq: (field: string, value: string) => ({ eq: (businessField: string, businessId: string) => ({ maybeSingle: mocks.maybeSingle }) }) }) }) });
+    mocks.getService.mockReturnValue(fixture.store);
+    fixture.queries.length = 0;
   });
 
   it('reports a connected Mercado Pago account without exposing credentials or account ids', async () => {
@@ -28,7 +33,7 @@ describe('GET /api/v1/status', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ connected: true, deposit_default: 5000 });
     expect(mocks.getService).toHaveBeenCalledOnce();
-    expect(mocks.maybeSingle).toHaveBeenCalledOnce();
+    expect(fixture.queries).toHaveLength(1);
   });
   it('reports false without querying when connection_id is null', async () => {
     mocks.authenticate.mockResolvedValue({ app: { ...mocks.app, connection_id: null }, response: null });
@@ -37,7 +42,7 @@ describe('GET /api/v1/status', () => {
     expect(mocks.getService).not.toHaveBeenCalled();
   });
   it('reports false for a disconnected connection', async () => {
-    mocks.maybeSingle.mockResolvedValue({ data: { status: 'DISCONNECTED' }, error: null });
+    await fixture.db.update(payment_connections).set({ status: 'DISCONNECTED' });
     const response = await GET(request());
     expect(await response.json()).toEqual({ connected: false, deposit_default: 5000 });
   });
