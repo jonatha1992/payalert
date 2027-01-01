@@ -6,4 +6,3 @@ const module = NativeModules.PayAlertNotificationListener as ListenerModule | un
 export const notificationListener = Platform.OS === 'android' && module ? module : null;
 export const notificationEvents = notificationListener ? new NativeEventEmitter(module as never) : null;
 export async function drainNativeQueue(): Promise<NativeNotification[]> { return notificationListener ? notificationListener.drainQueue() : []; }
-export type { NativeNotification };

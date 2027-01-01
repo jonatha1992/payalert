@@ -1,5 +1,5 @@
 import { ApiError } from '../api/client';
-export type PaymentHintPayload = { packageName: string; title: string; text: string; postedAt: string; notificationKey: string };
+type PaymentHintPayload = { packageName: string; title: string; text: string; postedAt: string; notificationKey: string };
 type FetchResponse = { ok: boolean; status?: number; json(): Promise<{ accepted?: boolean }> };
 type Fetcher = (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<FetchResponse>;
 
