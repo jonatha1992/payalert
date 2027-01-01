@@ -1,5 +1,6 @@
 'use client';
 
+import { formatARS } from '@/lib/utils';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { DollarSign, Plus, X, Calendar, MapPin, Tag, Search } from 'lucide-react';
 import { SortableHeader } from '@/components/ui/SortableHeader';
@@ -223,7 +224,7 @@ export default function ExpensesPage() {
                                         </span>
                                     </td>
                                     <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-bold text-red-600 dark:text-red-400">
-                                        -${expense.amount.toFixed(2)}
+                                        {formatARS(-expense.amount)}
                                     </td>
                                     <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                                         <button 

@@ -26,6 +26,10 @@ const mail = email as Validator<unknown>;
 const requiredPass: Validator<unknown> = (input) => typeof input === 'string' && input.length > 0
   ? { ok: true, value: input }
   : { ok: false, fields: { value: 'La contraseña es obligatoria.' } };
+// Payment credentials only enter through Integraciones, which encrypts them.
+const integrationsOnly: Validator<unknown> = (input) => input === undefined
+  ? { ok: true, value: undefined }
+  : { ok: false, fields: { value: 'Las credenciales se cargan desde Integraciones.' } };
 const money = amount as Validator<unknown>;
 const storeCategories = enumOf(['Insumos', 'Mantenimiento', 'Salarios', 'Alquiler', 'Servicios', 'Otros'] as const) as Validator<unknown>;
 const provider = enumOf(['mercado_pago', 'uala'] as const) as Validator<unknown>;
@@ -44,7 +48,7 @@ export const validationSchemas = {
   integrationUala: schema({ provider: { validator: provider }, storeId: { validator: optionalUuid, optional: true }, label: { validator: opt(120), optional: true }, username: { validator: text(1, 255) }, clientId: { validator: text(1, 255) }, clientSecretId: { validator: text(1, 4096) }, environment: { validator: environment } }),
   settings: schema({ name: { validator: text(1, 160) } }),
   login: schema({ email: { validator: mail }, password: { validator: requiredPass } }),
-  newBusiness: schema({ name: { validator: text(1, 160) }, mpAccessToken: { validator: opt(4096), optional: true }, mpPublicKey: { validator: opt(1024), optional: true }, ualaClientId: { validator: opt(255), optional: true }, ualaClientSecret: { validator: opt(4096), optional: true } }),
+  newBusiness: schema({ name: { validator: text(1, 160) }, mpAccessToken: { validator: integrationsOnly }, mpPublicKey: { validator: integrationsOnly }, ualaClientId: { validator: integrationsOnly }, ualaClientSecret: { validator: integrationsOnly } }),
   clientApp: schema({ name: { validator: text(1, 160) } }),
   clientAppAmount: schema({ deposit_default: { validator: (input) => typeof input === 'number' && Number.isInteger(input) && input >= 1 && input <= 1000000 ? { ok: true, value: input } : { ok: false, fields: { value: 'El monto debe ser un entero entre 1 y 1.000.000.' } } } }),
   clientAppTitle: schema({ item_title: { validator: text(1, 120) } }),

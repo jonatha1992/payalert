@@ -11,7 +11,8 @@ services:
     volumes:
       - ../frontend/db/migrations/0000_inicial.sql:/docker-entrypoint-initdb.d/0000_inicial.sql:ro
       - ../frontend/db/migrations/0001_session_channel.sql:/docker-entrypoint-initdb.d/0001_session_channel.sql:ro
-      - ./preview/seed.sql:/docker-entrypoint-initdb.d/0002_seed.sql:ro
+      - ../frontend/db/migrations/0002_clear_business_secrets.sql:/docker-entrypoint-initdb.d/0002_clear_business_secrets.sql:ro
+      - ./preview/seed.sql:/docker-entrypoint-initdb.d/0003_seed.sql:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "payalert", "-d", "payalert"]
       interval: 2s

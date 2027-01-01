@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { testDatabase, uuid } from '../database';
 import { businesses } from '@/db/schema';
 import { NextRequest } from 'next/server';
@@ -11,7 +12,7 @@ vi.mock('@/lib/server/session', () => ({
     ? new Response(null, { status: Number(error.status) }) : null,
 }));
 
-import { GET } from '@/app/api/admin/businesses/route';
+import { GET, POST } from '@/app/api/admin/businesses/route';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -40,4 +41,29 @@ it('rejects invalid sort and forbids owner access before querying', async () => 
   expect((await GET(new NextRequest('https://payalert.test/api/admin/businesses'))).status).toBe(403);
   expect(mocks.client).toHaveBeenCalledTimes(1);
   expect(queries).toHaveLength(0);
+}, 30000);
+
+it.each(['mpAccessToken', 'ualaClientSecret'])('refuses to create a business carrying %s and stores no settings otherwise', async (field) => {
+  const { db, store } = await testDatabase()
+  mocks.client.mockReturnValue(store)
+  const post = (body: object) => POST(new NextRequest('https://payalert.test/api/admin/businesses', {
+    method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' },
+  }));
+  expect((await post({ name: 'Kiosco', [field]: 'secret' })).status).toBe(400);
+  expect((await post({ name: 'Kiosco', [field]: '' })).status).toBe(400);
+  expect(await db.select().from(businesses)).toHaveLength(0);
+  expect((await post({ name: 'Kiosco' })).status).toBeLessThan(300);
+  expect((await db.select().from(businesses))[0].settings).toEqual({});
+}, 30000);
+
+it('the cleanup migration removes only the plaintext secrets', async () => {
+  const { db, client } = await testDatabase()
+  await db.insert(businesses).values({ id: uuid(1), name: 'Legacy', settings: { theme: 'x', payments: {
+    mercado_pago: { access_token: 'secret', public_key: 'pk', enabled: true },
+    uala: { client_id: 'id', client_secret: 'secret', enabled: true },
+  } } });
+  await client.exec(readFileSync('db/migrations/0002_clear_business_secrets.sql', 'utf8'));
+  expect((await db.select().from(businesses))[0].settings).toEqual({ theme: 'x', payments: {
+    mercado_pago: { public_key: 'pk', enabled: true }, uala: { client_id: 'id', enabled: true },
+  } });
 }, 30000);

@@ -1,7 +1,6 @@
 import { testDatabase, uuid } from '../database';
 import { businesses, stores, transactions as movements } from '@/db/schema';
 import { beforeAll, afterEach } from 'vitest';
-import { DataQuery } from '@/lib/server/dataQuery';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET } from '@/app/api/stats/dashboard/route';
@@ -19,8 +18,6 @@ const owner = { userId: 'owner', role: 'owner', businessId: uuid(1), assignedSto
 const center = { id: '11111111-1111-4111-8111-111111111111', name: 'Centro' };
 const south = { id: '22222222-2222-4222-8222-222222222222', name: 'Sur' };
 const empty = { id: '33333333-3333-4333-8333-333333333333', name: 'Sin actividad' };
-const currentColumns = 'type,amount,store_id';
-const previousColumns = 'type,amount';
 const recentColumns = 'id,type,amount,description,category,store_id,created_at';
 const request = (suffix = '') => new NextRequest(`https://payalert.test/api/stats/dashboard?startDate=2026-12-15&endDate=2026-12-15${suffix}`);
 
@@ -60,26 +57,12 @@ beforeAll(async () => {
   }
 }, 60000)
 afterEach(() => { vi.restoreAllMocks() })
-function fixture({ cap = 1000, failPreviousPage = false } = {}) {
+function fixture() {
   const { queries, store } = fixtureDb
   session.client.mockReturnValue(store)
   queries.length = 0
-  const limit = DataQuery.prototype.limit
-  vi.spyOn(DataQuery.prototype, 'limit').mockImplementation(function(this: InstanceType<typeof DataQuery>, n) {
-    return limit.call(this, Math.min(n, cap))
-  })
-  if (failPreviousPage) {
-    const range = DataQuery.prototype.range
-    vi.spyOn(DataQuery.prototype, 'range').mockImplementation(function(this: InstanceType<typeof DataQuery>, start, end) {
-      if (start === 1000 && queries.some(q => q.text.startsWith('select "type", "amount" from'))) {
-        throw new Error('Fall? el segundo lote')
-      }
-      return range.call(this, start, end)
-    })
-  }
-  return () => queries.filter(q => q.text.startsWith('select ') && !q.text.includes('count(*)'))
+  return () => queries.filter(q => q.text.startsWith('select '))
 }
-const offset = (q: { text: string; params: unknown[] }) => q.text.includes(' offset ') ? q.params.at(-1) : 0
 
 describe('dashboard stats', () => {
   beforeEach(() => {
@@ -87,7 +70,7 @@ describe('dashboard stats', () => {
     session.profile.mockResolvedValue(owner);
   });
 
-  it('sums 2500 transactions and the previous period in bounded batches with exact store totals', async () => {
+  it('sums 2500 transactions and the previous period in the database with exact store totals', async () => {
     const fetch = fixture();
     const response = await GET(request());
     expect(response.status).toBe(200);
@@ -100,20 +83,15 @@ describe('dashboard stats', () => {
       { ...empty, income: 0, expenses: 0, balance: 0, transactionCount: 0 },
     ]);
     const queries = fetch()
-    for (const columns of [currentColumns, previousColumns]) {
-      const batches = queries.filter(q => q.text.startsWith('select "' + columns.split(',').join('", "') + '" from'))
-      expect(batches.map(offset)).toEqual([0, 1000, 2000])
-      for (const q of batches) {
-        expect(q.params).toContain(1000)
-        expect(q.text).toMatch(/order by .*"created_at" desc, .*"id" desc/)
-      }
-    }
+    const grouped = queries.filter(q => q.text.includes('group by'))
+    expect(grouped).toHaveLength(2)
+    for (const q of grouped) expect(q.text).toContain('sum("amount")')
     expect(queries.every(q => q.params.includes(owner.businessId))).toBe(true)
-    expect(queries).toHaveLength(8)
+    expect(queries).toHaveLength(4)
   });
 
   it('asks PostgreSQL for only the recent ten and preserves the DTO and deterministic order on timestamp ties', async () => {
-    const fetch = fixture({ cap: 800 });
+    const fetch = fixture();
     const response = await GET(request());
     const stats = await response.json();
     expect(stats.summary.totalTransactions).toBe(2500);
@@ -160,8 +138,14 @@ describe('dashboard stats', () => {
     expect(fetch()[0].params).toContain(owner.businessId);
   });
 
-  it('fails instead of returning an incorrect trend when a previous period batch fails', async () => {
-    fixture({ failPreviousPage: true });
+  it('fails instead of returning an incorrect trend when a grouped query fails', async () => {
+    fixture();
+    const { client } = fixtureDb;
+    const query = client.query.bind(client);
+    vi.spyOn(client, 'query').mockImplementation(((text: string, ...rest: Parameters<typeof query> extends [string, ...infer R] ? R : never) => {
+      if (text.includes('group by')) return Promise.reject(new Error('Falló la consulta agrupada'));
+      return query(text, ...rest);
+    }) as typeof client.query);
     const response = await GET(request());
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({ error: 'Error interno del servidor' });

@@ -25,15 +25,7 @@ import { useState, useEffect, useRef } from 'react';
 import { usePaymentSound } from '@/hooks/useLocalNotificationPreferences';
 import audioManager from '@/lib/audioManager';
 import { isToastEnabled } from '@/lib/notificationPreferences';
-
-// Formatear moneda
-const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('es-AR', {
-        style: 'currency',
-        currency: 'ARS',
-        minimumFractionDigits: 2
-    }).format(amount);
-};
+import { formatARS, plural } from '@/lib/utils';
 
 // Formatear fecha
 const formatDate = (dateString: string) => {
@@ -254,8 +246,8 @@ function OwnerDashboard({ profile }: { profile: DashboardProfile }) {
 
     // Formatear cambios porcentuales
     const formatChange = (value: number) => {
-        if (value > 0) return { icon: ArrowUp, color: 'text-emerald-600', bg: 'bg-emerald-100', sign: '+' };
-        if (value < 0) return { icon: ArrowDown, color: 'text-rose-600', bg: 'bg-rose-100', sign: '' };
+        if (value > 0) return { icon: ArrowUp, color: 'text-emerald-800', bg: 'bg-emerald-100', sign: '+' };
+        if (value < 0) return { icon: ArrowDown, color: 'text-rose-800', bg: 'bg-rose-100', sign: '' };
         return { icon: Minus, color: 'text-gray-600', bg: 'bg-gray-100', sign: '' };
     };
 
@@ -266,17 +258,17 @@ function OwnerDashboard({ profile }: { profile: DashboardProfile }) {
     const dashboardStats = [
         { 
             label: 'Ventas Totales', 
-            value: formatCurrency(stats?.summary?.income || 0), 
+            value: formatARS(stats?.summary?.income || 0), 
             icon: TrendingUp, 
             color: 'blue', 
             change: `${incomeChange.sign}${stats?.trends?.incomeChange || 0}%`,
             changeColor: incomeChange.color,
             changeBg: incomeChange.bg,
-            sublabel: `${stats?.summary?.incomeCount || 0} transacciones`
+            sublabel: plural(stats?.summary?.incomeCount || 0, 'transacción', 'transacciones')
         },
         { 
             label: 'Ingresos Hoy', 
-            value: formatCurrency(stats?.summary?.income || 0), 
+            value: formatARS(stats?.summary?.income || 0), 
             icon: ArrowUpRight, 
             color: 'emerald', 
             change: `${incomeChange.sign}${stats?.trends?.incomeChange || 0}%`,
@@ -286,7 +278,7 @@ function OwnerDashboard({ profile }: { profile: DashboardProfile }) {
         },
         { 
             label: 'Egresos Hoy', 
-            value: formatCurrency(stats?.summary?.expenses || 0), 
+            value: formatARS(stats?.summary?.expenses || 0), 
             icon: ArrowDownRight, 
             color: 'rose', 
             change: `${expensesChange.sign}${Math.abs(stats?.trends?.expensesChange || 0)}%`,
@@ -296,13 +288,13 @@ function OwnerDashboard({ profile }: { profile: DashboardProfile }) {
         },
         { 
             label: 'Balance Neto', 
-            value: formatCurrency(stats?.summary?.balance || 0), 
+            value: formatARS(stats?.summary?.balance || 0), 
             icon: Wallet, 
             color: 'amber', 
-            change: `${stats?.summary?.activeStores || 0} sucursales`,
-            changeColor: 'text-blue-600',
+            change: plural(stats?.summary?.activeStores || 0, 'sucursal', 'sucursales'),
+            changeColor: 'text-blue-800',
             changeBg: 'bg-blue-100',
-            sublabel: 'activas'
+            sublabel: stats?.summary?.activeStores === 1 ? 'activa' : 'activas'
         },
     ];
 
@@ -468,11 +460,11 @@ function OwnerDashboard({ profile }: { profile: DashboardProfile }) {
                                     <div className="text-right">
                                         <p className={`font-bold ${
                                             transaction.type === 'income' 
-                                                ? 'text-emerald-600' 
-                                                : 'text-rose-600'
+                                                ? 'text-emerald-700 dark:text-emerald-400' 
+                                                : 'text-rose-700 dark:text-rose-400'
                                         }`}>
                                             {transaction.type === 'income' ? '+' : '-'}
-                                            {formatCurrency(transaction.amount)}
+                                            {formatARS(transaction.amount)}
                                         </p>
                                     </div>
                                 </div>
@@ -517,21 +509,21 @@ function OwnerDashboard({ profile }: { profile: DashboardProfile }) {
                             <div key={store.id} className="p-4 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
                                 <div className="flex items-center justify-between mb-2">
                                     <h3 className="font-medium text-gray-900 dark:text-white">{store.name}</h3>
-                                    <span className="text-sm text-gray-500">{store.transactionCount} transacciones</span>
+                                    <span className="text-sm text-gray-500">{plural(store.transactionCount, 'transacción', 'transacciones')}</span>
                                 </div>
                                 <div className="grid grid-cols-3 gap-4 text-sm">
                                     <div>
                                         <p className="text-gray-500">Ingresos</p>
-                                        <p className="font-semibold text-emerald-600">{formatCurrency(store.income)}</p>
+                                        <p className="font-semibold text-emerald-700 dark:text-emerald-400">{formatARS(store.income)}</p>
                                     </div>
                                     <div>
                                         <p className="text-gray-500">Egresos</p>
-                                        <p className="font-semibold text-rose-600">{formatCurrency(store.expenses)}</p>
+                                        <p className="font-semibold text-rose-700 dark:text-rose-400">{formatARS(store.expenses)}</p>
                                     </div>
                                     <div>
                                         <p className="text-gray-500">Balance</p>
-                                        <p className={`font-semibold ${store.balance >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                                            {formatCurrency(store.balance)}
+                                        <p className={`font-semibold ${store.balance >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}`}>
+                                            {formatARS(store.balance)}
                                         </p>
                                     </div>
                                 </div>

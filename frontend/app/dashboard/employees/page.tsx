@@ -1,5 +1,6 @@
 'use client';
 
+import { ROLE_LABEL } from '@/lib/utils';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Users, UserPlus, X, Search } from 'lucide-react';
 import { SortableHeader } from '@/components/ui/SortableHeader';
@@ -193,7 +194,7 @@ const controlClass = 'min-h-11 rounded-lg border border-gray-200 dark:border-gra
                                     </td>
                                     <td className="px-6 py-4 whitespace-nowrap">
                                         <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">
-                                            {emp.role}
+                                            {ROLE_LABEL[emp.role] ?? emp.role}
                                         </span>
                                     </td>
                                     <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium space-x-3">

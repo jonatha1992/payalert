@@ -12,7 +12,7 @@ import { toast } from 'sonner';
 import { friendlyErrorMessage } from '@/lib/ui/errorMessage';
 
 export default function NewBusinessPage() {
-    const businessForm = useFormValidation(validationSchemas.newBusiness, { name: '', mpAccessToken: '', mpPublicKey: '', ualaClientId: '', ualaClientSecret: '' });
+    const businessForm = useFormValidation(validationSchemas.newBusiness, { name: '' });
     const { values, change, errorFor, submit, isValid, submitting } = businessForm;
     const [error, setError] = useState<string | null>(null);
     const router = useRouter();
@@ -45,79 +45,7 @@ export default function NewBusinessPage() {
                         <div role="alert" className="text-red-600 text-sm bg-red-50 p-3 rounded-lg">{error}</div>
                     )}
 
-                    <div className="border-t border-gray-200 dark:border-gray-700 pt-6">
-                        <h2 className="text-lg font-semibold text-gray-800 dark:text-white mb-4">Configuración de Pagos</h2>
-                        
-                        <div className="space-y-4">
-                            {/* Mercado Pago */}
-                            <div className="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-lg border border-blue-100 dark:border-blue-800">
-                                <div className="flex items-center space-x-3 mb-4">
-                                    <input 
-                                        type="checkbox" 
-                                        checked={!!values.mpAccessToken}
-                                        readOnly 
-                                        className="h-4 w-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500"
-                                    />
-                                    <div className="flex items-center space-x-2">
-                                        {/* Mock Logo using CSS */}
-                                        <div className="bg-blue-500 text-white text-xs font-bold px-2 py-1 rounded">MP</div>
-                                        <h3 className="font-medium text-blue-800 dark:text-blue-300">Mercado Pago</h3>
-                                    </div>
-                                </div>
-                                
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <FormField label="Access Token" name="mpAccessToken" type="password" value={values.mpAccessToken} onChange={value => change('mpAccessToken', value)} onBlur={() => businessForm.blur('mpAccessToken')} error={errorFor('mpAccessToken')} maxLength={4096} placeholder="APP_USR-..." autoComplete="off" />
-                                    <div>
-                                        <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Public Key</label>
-                                        <input
-                                            type="text"
-                                            value={values.mpPublicKey}
-                                            onChange={(e) => change('mpPublicKey', e.target.value)}
-                                            className="w-full px-3 py-2 rounded border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white text-xs"
-                                            placeholder="APP_USR-..."
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Uala */}
-                            <div className="bg-pink-50 dark:bg-pink-900/20 p-4 rounded-lg border border-pink-100 dark:border-pink-800">
-                                <div className="flex items-center space-x-3 mb-4">
-                                    <input 
-                                        type="checkbox" 
-                                        checked={!!values.ualaClientId}
-                                        readOnly 
-                                        className="h-4 w-4 text-pink-600 rounded border-gray-300 focus:ring-pink-500"
-                                    />
-                                    <div className="flex items-center space-x-2">
-                                        {/* Mock Logo using CSS */}
-                                        <div className="bg-pink-500 text-white text-xs font-bold px-2 py-1 rounded">Ualá</div>
-                                        <h3 className="font-medium text-pink-800 dark:text-pink-300">Ualá Bis</h3>
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div>
-                                        <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Client ID</label>
-                                        <input
-                                            type="text"
-                                            value={values.ualaClientId}
-                                            onChange={(e) => change('ualaClientId', e.target.value)}
-                                            className="w-full px-3 py-2 rounded border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white text-xs"
-                                            placeholder="Client ID"
-                                        />
-                                    </div>
-                                    <FormField label="Client Secret" name="ualaClientSecret" type="password" value={values.ualaClientSecret} onChange={value => change('ualaClientSecret', value)} onBlur={() => businessForm.blur('ualaClientSecret')} error={errorFor('ualaClientSecret')} maxLength={4096} placeholder="Client Secret" autoComplete="off" />
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {error && (
-                        <div className="text-red-600 text-sm bg-red-50 p-3 rounded-lg">
-                            {error}
-                        </div>
-                    )}
+                    <p className="text-sm text-gray-600 dark:text-gray-300">Las credenciales de Mercado Pago y Ualá se cargan después, desde Integraciones.</p>
 
                     <div className="flex justify-end space-x-3 pt-4 border-t border-gray-200 dark:border-gray-700">
                         <Link
