@@ -2,7 +2,7 @@ import type { ExpectedPayment, MatchDecision, NormalizedTransaction } from './ty
 
 export type MatchingExpectedPayment = Omit<ExpectedPayment, 'providerOrderId' | 'checkoutUrl' | 'match_candidates'>;
 
-export interface MatchOptions {
+interface MatchOptions {
   earlyToleranceMs?: number;
 }
 
@@ -17,7 +17,7 @@ export interface MatchEvidence {
   provider: string | null;
 }
 
-export interface MatchCandidate {
+interface MatchCandidate {
   id: string;
   score: number;
   amount: number;

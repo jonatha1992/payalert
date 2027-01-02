@@ -5,25 +5,25 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 
-export const MP_OAUTH_SCOPES = process.env.MP_OAUTH_SCOPES ?? "offline_access read write";
-export const MP_AUTHORIZATION_URL =
+const MP_OAUTH_SCOPES = process.env.MP_OAUTH_SCOPES ?? "offline_access read write";
+const MP_AUTHORIZATION_URL =
   "https://auth.mercadopago.com.ar/authorization";
 export const MP_TOKEN_URL = "https://api.mercadopago.com/oauth/token";
-export const MP_STATE_TTL_SECONDS = 600;
+const MP_STATE_TTL_SECONDS = 600;
 
-export interface OAuthStatePayload {
+interface OAuthStatePayload {
   tenantId: string;
   userId: string | null;
   nonce: string;
   issuedAt: number;
 }
-export interface MercadoPagoTokens {
+interface MercadoPagoTokens {
   access_token: string;
   refresh_token: string;
   expires_in: number;
   user_id?: string | number;
 }
-export interface OAuthConfig {
+interface OAuthConfig {
   clientId: string;
   clientSecret: string;
   redirectUri: string;

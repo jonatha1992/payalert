@@ -38,6 +38,7 @@
 - Dependencias (Control Apps #41892): Next 16.5.3 fijo y Vitest 5 (los mocks usados con `new` van con `function`, no con flecha). `overrides` en `frontend` (`serialize-javascript`) y `mobile` (`plist`, `react-dom` igual a `react`; subirlo junto con React). El Excel de movimientos se escribe con `write-excel-file` (#42007), que reemplazó a `xlsx` por su alerta alta sin arreglo en npm.
 
 - Lint frontend (#42008): corregidos los efectos de React, el tipado de adaptadores y mocks y las importaciones de scripts locales, sin deshabilitar reglas. `cd frontend && npm run lint` comprueba que no queden errores; las advertencias no bloquean.
+- Código sin uso (#41797): `npm run verify` en `frontend/` y `mobile/` incluye `npm run check:dead-code` (Knip 6.7.0). No hay workflow de CI; se usa la verificación local. Next, Expo Router y Vitest aportan sus entradas; los workers/config plugins cargados por nombre se declaran explícitamente. Se mantiene la cobertura de errores amigables en `frontend/tests/errorMessage.test.ts`; el duplicado fuera de la suite se eliminó.
 - Tester Hub en local: `docker compose -p payalert-test -f deploy/docker-compose.test.yml up -d --build` publica solo `127.0.0.1:13935`. Usa PostgreSQL 17 temporal con las migraciones y `deploy/preview/seed.sql`; un gateway exclusivo del compose de test sirve Next y el SSO simulado en el mismo origen. El contexto de producción (`frontend/`) no incluye el fixture.
 - El fixture cubre el ingreso de un dueño por SSO, lectura del panel y un cobro confirmado del día (listado y detalle). No simula Mercado Pago, webhooks, correo ni operaciones de cobro; lo no soportado devuelve error. `node --test deploy/preview/gateway.test.mjs` prueba su contrato.
 
@@ -49,4 +50,5 @@
 - Contraste y etiquetas (#42083): portada, legales del ingreso, porcentajes, montos de Reportes, datos de Integraciones, menú admin y campos Desde/Hasta.
 
 ## Pendientes
+- #41797: `zod` sigue siendo transitiva en la ruta de dispositivos push; Expo infiere `expo-updates` y `expo-system-ui`, no declaradas. `expo-asset` queda como dependencia de Expo, no como dependencia directa de la app. `drizzle-kit` se conserva como herramienta de migraciones (#42447). El cambio no incorpora dependencias de ejecución ni modifica OTA o tema nativo.
 - Dev tenia commits propios no portados a test (`ed9de14` version.json endpoint, `ecdfc89` footer, `de802af` backup del server: docs/diagrams, investigacion). Siguen en `origin/dev-server-backup`/historia previa.

@@ -6,7 +6,7 @@ import { matchTransaction, type MatchEvidence, type MatchingExpectedPayment, typ
 import type { MovementStatus, NormalizedTransaction,
   PaymentConnection, PaymentConnector, Provider, WebhookRequest } from './types';
 
-export type WebhookLogStatus = 'unmatched' | 'invalid' | 'ignored' | 'failed' | 'processed' | 'duplicate';
+type WebhookLogStatus = 'unmatched' | 'invalid' | 'ignored' | 'failed' | 'processed' | 'duplicate';
 
 /** Deliberately excludes raw requests, provider bodies, payer details and credentials. */
 export interface WebhookLogEntry {
@@ -70,7 +70,7 @@ export interface IngestResult {
   match?: MatchResult;
 }
 
-export interface IngestWebhookInput {
+interface IngestWebhookInput {
   provider: Provider;
   request: WebhookRequest;
   repo: PaymentsRepository;
@@ -80,7 +80,7 @@ export interface IngestWebhookInput {
 }
 
 /** Unknown can acquire a known status; terminal rejection/reversal cannot reopen. */
-export function canTransitionStatus(previous: MovementStatus, next: MovementStatus): boolean {
+function canTransitionStatus(previous: MovementStatus, next: MovementStatus): boolean {
   if (previous === next) return false;
   if (previous === 'UNKNOWN') return next !== 'UNKNOWN';
   if (previous === 'PENDING') return next === 'CONFIRMED' || next === 'REJECTED';

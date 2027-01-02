@@ -1,6 +1,6 @@
 import type { ExpectedPaymentStatus } from './types';
 
-export interface CashierPaymentState {
+interface CashierPaymentState {
   label: string;
   received: boolean;
   needsReview: boolean;

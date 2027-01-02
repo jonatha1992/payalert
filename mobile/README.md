@@ -50,8 +50,7 @@ npx eas-cli build --platform android --profile preview
 ## Validation
 
 ```sh
-npx tsc --noEmit
-npm test
+npm run verify # typecheck, unused code (Knip), and tests
 npx expo-doctor
 npx expo export --platform android
 ```

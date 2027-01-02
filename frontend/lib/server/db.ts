@@ -14,7 +14,7 @@ function connect() {
 }
 
 const runtime = globalThis as typeof globalThis & { payalertDb?: ReturnType<typeof connect> }
-export function getDb() {
+function getDb() {
   return runtime.payalertDb ??= connect()
 }
 

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type { ReportQuery } from '@/lib/reports/query';
 
-export interface Movement {
+interface Movement {
   id: string;
   type: 'income' | 'expense';
   amount: number;

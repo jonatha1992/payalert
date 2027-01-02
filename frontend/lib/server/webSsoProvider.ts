@@ -4,7 +4,7 @@ import { logStructured } from './structuredLog';
 
 type Action = 'password' | 'introspect' | 'logout';
 export type SsoCredentials = { email: string; password: string };
-export type RemoteSsoSession = { sessionId: string; userId: string; ttlSeconds: number };
+type RemoteSsoSession = { sessionId: string; userId: string; ttlSeconds: number };
 
 export class WebSsoError extends Error {
   constructor(readonly status: 401 | 403 | 429 | 503, readonly retryAfter?: string) {
