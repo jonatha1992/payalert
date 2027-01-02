@@ -70,8 +70,8 @@ export default function Home() {
       </div>
 
       <nav aria-label="Páginas legales" className="z-10 mt-[-3rem] mb-24 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm font-medium">
-        <Link href="/privacidad" className="text-slate-400 underline decoration-slate-600 underline-offset-4 hover:text-white">Privacidad</Link>
-        <Link href="/terminos" className="text-slate-400 underline decoration-slate-600 underline-offset-4 hover:text-white">Términos del servicio</Link>
+        <Link href="/privacidad" className="inline-flex min-h-10 items-center text-slate-400 underline decoration-slate-600 underline-offset-4 hover:text-white">Privacidad</Link>
+        <Link href="/terminos" className="inline-flex min-h-10 items-center text-slate-400 underline decoration-slate-600 underline-offset-4 hover:text-white">Términos del servicio</Link>
       </nav>
 
       <div className="absolute bottom-8 text-center">
@@ -81,10 +81,10 @@ export default function Home() {
         <p className="text-slate-400 text-[10px] sm:text-xs mt-1">
           Desarrollado por{' '}
           <a
-            href="https://tecnofuision-it.web.app/"
+            href="https://tecnofusion.dev"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-blue-400 hover:text-blue-300 transition-colors"
+            className="inline-flex min-h-10 items-center text-blue-400 hover:text-blue-300 transition-colors"
           >
             TecnoFusion IT
           </a>

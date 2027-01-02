@@ -25,7 +25,7 @@ describe('UX audit fixes (#42081, #42080, #42262)', () => {
     expect(home).not.toContain('wa.me/5491112345678');
     expect(home).not.toContain('href="/admin"');
     expect(home).not.toContain('Acceso Administrador');
-    expect(home).toContain('https://tecnofuision-it.web.app/');
+    expect(home).toContain('https://tecnofusion.dev');
     expect(home).not.toContain('bg-clip-text');
     expect(home).not.toContain('text-transparent');
     expect(home).not.toContain('tracking-widest');
