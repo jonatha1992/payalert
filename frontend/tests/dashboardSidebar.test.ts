@@ -79,4 +79,9 @@ describe('DashboardSidebar responsive drawer', () => {
     expect(source).toContain('Cerrar Sesión');
     expect(source).toContain('signOut()');
   });
+
+  it('keeps every menu link at least 40px tall', () => {
+    const css = readFileSync(resolve(process.cwd(), 'app/globals.css'), 'utf8');
+    expect(css).toMatch(/^\.sidebar-link \{[^}]*min-height: 2\.5rem;/m);
+  });
 });
